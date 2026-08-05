@@ -4,6 +4,6 @@ import sitemap from '@astrojs/sitemap';
 import tailwind from "@astrojs/tailwind";
 
 export default defineConfig({
-  site: 'https://lawrence1305.github.io',
+  site: 'https://ylawrence.top',
   integrations: [mdx(), sitemap(), tailwind()]
 });

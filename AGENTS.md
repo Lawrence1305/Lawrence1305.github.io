@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is Lawrence's personal portfolio and blog (AP/A-Level math and physics educator), built with Astro 5, Tailwind CSS, and DaisyUI, and deployed to GitHub Pages.
+This is Lawrence's personal portfolio and blog (AP/A-Level math and physics educator), built with Astro 5, Tailwind CSS, and DaisyUI, and deployed at https://ylawrence.top (source hosted on a self-hosted Gitea).
 
 ## Project Structure & Module Organization
 
