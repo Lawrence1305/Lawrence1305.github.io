@@ -1,5 +1,5 @@
 ﻿# scripts/sync-and-push.ps1
-# 一键本地更新:同步考试数据 -> 有变化则提交 -> 推送到 GitHub(推送后自动触发线上部署)
+# 一键本地更新:同步考试数据 -> 有变化则提交 -> 推送到 Gitea
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
 
@@ -51,7 +51,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if ($LASTEXITCODE -eq 0) {
-    Write-Host "完成:数据已更新并推送到 GitHub,线上部署会自动触发。" -ForegroundColor Green
+    Write-Host "完成:数据已更新并推送到 Gitea。" -ForegroundColor Green
 } else {
     Write-Host "推送仍失败,请检查网络后手动执行: git push origin main" -ForegroundColor Red
     exit 1
