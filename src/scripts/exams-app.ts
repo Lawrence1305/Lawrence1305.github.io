@@ -38,6 +38,8 @@ export function initExamsApp(): void {
   const root = document.getElementById("exams-app");
   const dataEl = document.getElementById("exams-data");
   if (!root || !dataEl) return;
+  if (root.dataset.examsInitialized === "1") return;
+  root.dataset.examsInitialized = "1";
   const exams = JSON.parse(dataEl.textContent || "[]") as ExamRow[];
   const metaEl = document.getElementById("exams-meta");
   const meta = (metaEl ? JSON.parse(metaEl.textContent || "{}") : {}) as MetaData;

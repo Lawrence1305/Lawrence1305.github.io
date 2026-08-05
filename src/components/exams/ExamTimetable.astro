@@ -78,5 +78,8 @@ const jsonMeta = JSON.stringify(meta).replace(/</g, "\\u003c");
 
 <script>
   import { initExamsApp } from "../../scripts/exams-app";
-  initExamsApp();
+
+  document.addEventListener("astro:page-load", () => {
+    initExamsApp();
+  });
 </script>
