@@ -4,39 +4,45 @@ import TimeLine from "../components/cv/TimeLine.astro";
 
 const teachingEvents = [
   {
-    period: "2020 — 至今",
-    title: "AP/A-Level 数学物理教师",
-    company: "独立辅导",
-    description: "为学生提供AP Physics, AP Calculus, A-Level Physics和A-Level Mathematics的一对一专业辅导。多名学生获得AP满分和A-Level A*成绩。",
-    tags: ["AP", "A-Level", "Physics", "Mathematics"],
+    period: "2026年8月 — 至今",
+    title: "国际学科教学端总负责人",
+    company: "新东方",
+    description: "转岗担任国际学科教学端总负责人，统筹国际学科教学、教研与运营相关工作。",
+    tags: ["国际学科", "教学管理"],
   },
   {
-    period: "2018 — 2020",
-    title: "数学教师",
-    company: "国际学校",
-    description: "担任国际学校数学教师，教授IGCSE和A-Level数学课程，参与课程设计和考试评估。",
-    tags: ["IGCSE", "A-Level", "Mathematics"],
+    period: "2023年4月 — 2026年8月",
+    title: "国际学科物理教师",
+    company: "新东方",
+    description: "入职新东方担任国际学科物理教师，教授AP Physics 1、AP Physics 2、AP Physics C: Mechanics和AP Physics C: E&M。此后陆续扩科：托福听力；AP微积分AB与BC；剑桥考试局的A-Level数学、A-Level物理、进阶数学及IGCSE数学与物理；爱德思考试局的A-Level普通数学、IGCSE数学与A-Level进阶数学；AMC 8、AMC 10、AMC 12等数学竞赛；以及TMUA（剑桥笔面试）。同时一直担任SAT数学教学，目前亦教授AST物理与数学。",
+    tags: ["AP Physics", "AP Calculus", "A-Level", "IGCSE", "SAT", "AMC", "TMUA", "AST", "TOEFL"],
   },
-];
-
-const devEvents = [
   {
-    period: "2024 — 至今",
-    title: "教育工具开发者",
-    company: "个人项目",
-    description: "开发试卷提取、书籍分割、视频场景分割等教育工具，将技术应用于教学场景。",
-    tags: ["Python", "JavaScript", "FastAPI", "Docker"],
+    period: "2024年 — 2026年8月",
+    title: "国际学科运营专员 / 教研组长",
+    company: "新东方",
+    description: "兼任国际学科运营专员及教研组长，负责国际学科运营与教研相关工作。",
+    tags: ["运营", "教研"],
+  },
+  {
+    period: "2025年",
+    title: "集团优秀教师",
+    company: "新东方",
+    description: "获评新东方集团优秀教师。",
+  },
+  {
+    period: "2025年11月 — 2026年5月",
+    title: "Hipo 人才培养项目",
+    company: "新东方集团总部",
+    description: "完成集团总部 Hipo 人才培养项目培训，并顺利出池。",
   },
 ];
 ---
 
-<BaseLayout title="简历 — Lawrence" description="Lawrence的教学与开发经历。">
+<BaseLayout title="简历 — Lawrence" description="Lawrence的教学经历。">
   <h1 class="text-3xl font-bold mb-2">简历</h1>
-  <p class="text-base-content/70 mb-8">教学经历与开发项目</p>
+  <p class="text-base-content/70 mb-8">教学经历</p>
 
   <h2 class="text-2xl font-bold mb-6">教学经历</h2>
   <TimeLine events={teachingEvents} />
-
-  <h2 class="text-2xl font-bold mt-8 mb-6">开发经历</h2>
-  <TimeLine events={devEvents} />
 </BaseLayout>
