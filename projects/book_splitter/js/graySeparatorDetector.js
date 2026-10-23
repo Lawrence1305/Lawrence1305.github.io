@@ -1,7 +1,5 @@
 class GraySeparatorDetector {
     constructor() {
-        this.canvas = document.createElement('canvas');
-        this.ctx = this.canvas.getContext('2d');
         this.debugMode = false;
         this.debugCallback = null;
     }
@@ -20,6 +18,13 @@ class GraySeparatorDetector {
     detect(img, expectedPages = 0, options = {}) {
         // 自动模式下使用更宽松的默认参数
         const isAutoMode = expectedPages === 0;
+        const analysis = BookSplitterUtils.createAnalysisSurface(img);
+        const {
+            width: analysisWidth,
+            height: analysisHeight,
+            data,
+            scaleY
+        } = analysis;
 
         const config = {
             windowSize: options.windowSize || 5,
@@ -33,39 +38,71 @@ class GraySeparatorDetector {
             grayColorDiffMax: options.grayColorDiffMax || (isAutoMode ? 40 : 30),
             grayVarianceMax: options.grayVarianceMax || 25,
             minGrayRatio: options.minGrayRatio || (isAutoMode ? 0.5 : 0.6),
-            minSeparatorHeight: options.minSeparatorHeight || (isAutoMode ? 2 : 3),
-            maxSeparatorHeight: options.maxSeparatorHeight || 100,
-            minPageHeight: options.minPageHeight || Math.floor(img.height * 0.02),
-            ...options
+            minSeparatorHeight: Math.max(
+                1,
+                Math.round(
+                    (options.minSeparatorHeight || (isAutoMode ? 2 : 3)) * scaleY
+                )
+            ),
+            maxSeparatorHeight: Math.max(
+                1,
+                Math.round((options.maxSeparatorHeight || 100) * scaleY)
+            ),
+            minPageHeight: Math.max(
+                1,
+                Math.round(
+                    (options.minPageHeight || Math.floor(img.height * 0.02)) * scaleY
+                )
+            )
         };
 
-        this.canvas.width = img.width;
-        this.canvas.height = img.height;
-        this.ctx.drawImage(img, 0, 0);
-
-        const imageData = this.ctx.getImageData(0, 0, img.width, img.height);
-        const data = imageData.data;
-
         // 阶段1：分析每一行的特征
-        const rowFeatures = this.analyzeRows(data, img.width, img.height);
+        const rowFeatures = this.analyzeRows(data, analysisWidth, analysisHeight);
 
         // 阶段2：检测颜色区域变化
         const boundaries = this.detectRegionChanges(rowFeatures, config);
 
         // 阶段3：查找分隔线候选
-        const candidates = this.findSeparatorCandidates(boundaries, rowFeatures, data, img.width, config);
+        const candidates = this.findSeparatorCandidates(
+            boundaries,
+            rowFeatures,
+            data,
+            analysisWidth,
+            config
+        );
 
         // 阶段4：验证候选是否为浅灰色
-        const validCandidates = this.validateGraySeparators(candidates, data, img.width, config);
+        const validCandidates = this.validateGraySeparators(
+            candidates,
+            data,
+            analysisWidth,
+            config
+        );
 
         // 步骤5：选择最佳分割点
-        let splitPoints;
+        let analysisSplitPoints;
         if (expectedPages > 0) {
-            splitPoints = this.selectByExpectedPages(validCandidates, expectedPages, img.height, config);
+            analysisSplitPoints = this.selectByExpectedPages(
+                validCandidates,
+                expectedPages,
+                analysisHeight,
+                config
+            );
         } else {
-            splitPoints = this.selectAutomatically(validCandidates, img.height, config);
+            analysisSplitPoints = this.selectAutomatically(
+                validCandidates,
+                analysisHeight,
+                config
+            );
         }
 
+        const splitPoints = BookSplitterUtils.mapSplitPoints(
+            analysisSplitPoints,
+            img.height,
+            analysisHeight
+        );
+        analysis.canvas.width = 0;
+        analysis.canvas.height = 0;
         return splitPoints;
     }
 

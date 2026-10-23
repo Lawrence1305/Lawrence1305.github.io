@@ -1,7 +1,5 @@
 class GraySeparatorDetectorV2 {
     constructor() {
-        this.canvas = document.createElement('canvas');
-        this.ctx = this.canvas.getContext('2d');
         this.debugMode = false;
         this.debugCallback = null;
     }
@@ -577,6 +575,12 @@ class GraySeparatorDetectorV2 {
         const sensitivity = options.sensitivity !== undefined ? options.sensitivity : 50;
         // s ∈ [-0.25, 1.0]: sens=0 → strictest, sens=20 → default, sens=100 → loose
         const s = (sensitivity - 20) / 80;
+        const analysis = BookSplitterUtils.createAnalysisSurface(img);
+        const {
+            width: analysisWidth,
+            height: analysisHeight,
+            data
+        } = analysis;
 
         const config = {
             // Gap detection: rows with activity <= maxGapActivity are "gap rows"
@@ -585,7 +589,7 @@ class GraySeparatorDetectorV2 {
 
             // Band thickness (max is generous — scoring handles false positives)
             minBandThickness: Math.max(1, Math.floor(15 - s * 14)),
-            maxBandThickness: Math.floor(img.height * 0.06),
+            maxBandThickness: Math.floor(analysisHeight * 0.06),
 
             // Band merging: close bands within mergeDistance are merged
             mergeDistance: Math.max(2, Math.min(40, Math.floor(30 - s * 27))),
@@ -595,28 +599,22 @@ class GraySeparatorDetectorV2 {
             minContrastRatio: Math.max(0.15, 4.0 - s * 3.0),
 
             // Constraints
-            minPageHeight: Math.floor(img.height * 0.01),
+            minPageHeight: Math.floor(analysisHeight * 0.01),
 
             ...options
         };
 
-        this.canvas.width = img.width;
-        this.canvas.height = img.height;
-        this.ctx.drawImage(img, 0, 0);
-
-        const imageData = this.ctx.getImageData(0, 0, img.width, img.height);
-        const data = imageData.data;
-
         // Store for full-row energy computation in detectGrayWhiteGray
         this._rawData = data;
-        this._imgWidth = img.width;
+        this._imgWidth = analysisWidth;
 
         this.debug('========== V2 活动度检测 ==========', null, 'header');
         this.debug(`灵敏度: ${sensitivity} (s=${s.toFixed(2)})`, null, 'info');
+        this.debug(`分析尺寸: ${analysisWidth}×${analysisHeight}，原图: ${img.width}×${img.height}`, null, 'info');
         this.debug(`活动度阈值: ${config.maxGapActivity.toFixed(3)}, 最小带宽: ${config.minBandThickness}px`, null, 'info');
 
         // Phase 1: Row activity analysis
-        const rows = this.analyzeRows(data, img.width, img.height);
+        const rows = this.analyzeRows(data, analysisWidth, analysisHeight);
         this.debug(`逐行分析完成: ${rows.length} 行`, null, 'success');
 
         // Phase 2: Find gap bands
@@ -644,9 +642,17 @@ class GraySeparatorDetectorV2 {
         }
 
         // Phase 5: Select split points
-        const splitPoints = this.selectSplitPoints(scored, expectedPages, img.height, config);
+        const analysisSplitPoints = this.selectSplitPoints(scored, expectedPages, analysisHeight, config);
+        const splitPoints = BookSplitterUtils.mapSplitPoints(
+            analysisSplitPoints,
+            img.height,
+            analysisHeight
+        );
         this.debug(`最终分割点 (${splitPoints.length - 1} 页): [${splitPoints.join(', ')}]`, null, 'success');
 
+        this._rawData = null;
+        analysis.canvas.width = 0;
+        analysis.canvas.height = 0;
         return splitPoints;
     }
 }
