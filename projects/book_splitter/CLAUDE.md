@@ -12,11 +12,13 @@ Pure frontend static website (no build step, no package manager, no server) that
 1. `jspdf.umd.min.js` (CDN, external)
 2. `js/imageProcessingUtils.js` — shared validation, image loading, analysis sizing
 3. `js/graySeparatorDetector.js` — GraySeparatorDetector (V1)
-4. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2 (default/recommended)
-5. `js/imageAnalyzer.js` — ImageAnalyzer class
-6. `js/imageProcessor.js` — ImageProcessor class
-7. `js/pdfGenerator.js` — PDFGenerator class
-8. `js/app.js` — ImageSplitterApp (main controller, initializes on DOMContentLoaded)
+4. `js/grayDetectorV3Core.js` — candidate deduplication and page-sequence selection
+5. `js/graySeparatorDetectorV3.js` — GraySeparatorDetectorV3 (improved V1)
+6. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2 (default/recommended)
+7. `js/imageAnalyzer.js` — ImageAnalyzer class
+8. `js/imageProcessor.js` — ImageProcessor class
+9. `js/pdfGenerator.js` — PDFGenerator class
+10. `js/app.js` — ImageSplitterApp (main controller, initializes on DOMContentLoaded)
 
 ## Large image processing
 
@@ -28,7 +30,7 @@ instances are released after their PNG data URL is produced.
 Uploads are limited to 20 MiB in `imageProcessingUtils.js`. Keep that shared validation in
 sync with the visible hint in `index.html`.
 
-## Architecture: three processing paths
+## Architecture: four processing paths
 
 **Path A — Gray separator V2 (default, "推荐"):**
 `app.processImage()` creates a `GraySeparatorDetectorV2`, calls `detector.detect(img, expectedPages, { sensitivity })`. V2 directly scans for contiguous gray bands (rows with low color variance, R≈G≈B, moderate brightness), scores them by gray purity + uniformity + context contrast + thickness, then selects the best set of non-overlapping bands. Returns a `splitPoints` array. The rest (canvas slicing, `filterSeparatorPages`, preview) is identical to V1.
@@ -36,10 +38,18 @@ sync with the visible hint in `index.html`.
 **Path B — Gray separator V1:**
 Same flow as V2 but uses `GraySeparatorDetector`. The V1 approach detects region-change boundaries first, then validates candidate regions as light-gray after the fact.
 
-**Path C — All other modes (auto/gradient/edge/projection/color/hybrid):**
+**Path C — Gray separator V3 (improved V1):**
+Same app processing flow as V1 but uses `GraySeparatorDetectorV3`. It runs strict,
+balanced, and permissive candidate passes, refines candidate bands, deduplicates nearby
+results, and selects a page sequence with dynamic programming. Expected page counts are
+exact; automatic mode falls back to V1 when no confident sequence is available.
+
+**Path D — All other modes (auto/gradient/edge/projection/color/hybrid):**
 `app.processImage()` delegates to `ImageProcessor.process(file, sensitivity, progressCallback, detectionMode)`, which internally dispatches to one of six detection methods. Returns an array of `dataURL` strings directly.
 
-Both paths ultimately produce an array of page `dataURL` strings stored in `this.processedPages`, displayed in the preview grid, then exported by `PDFGenerator` or downloaded directly as PNGs.
+All paths ultimately produce an array of page `dataURL` strings stored in
+`this.processedPages`, displayed in the preview grid, then exported by `PDFGenerator` or
+downloaded directly as PNGs.
 
 ## GraySeparatorDetectorV2 pipeline (default)
 
@@ -61,16 +71,27 @@ Sensitivity (0-100, default 20) normalized as `s = sensitivity / 100`. At s=0 on
 4. `validateGraySeparators()` — confirms candidate regions are actually light-gray (within configurable color thresholds)
 5. Selection — if `expectedPages > 0`, uses `selectByExpectedPages()`; otherwise `selectAutomatically()` estimates from gap distribution
 
+## GraySeparatorDetector V3 pipeline
+
+1. Reuses V1 row analysis and gray validation.
+2. Runs strict, balanced, and permissive candidate configurations, using capped separator
+   band heights and progressively wider gray thresholds.
+3. Refines each candidate around its surrounding low-activity band.
+4. Deduplicates nearby candidates with a fixed-window merge and keeps the strongest result.
+5. Uses dynamic programming to select either the exact expected page count or the most
+   regular automatic sequence.
+6. Falls back to V1 when V3 cannot produce a confident sequence.
+
 ## ImageProcessor detection modes
 
 All modes share the same interface: `detectSplitPoints(data, width, height, sensitivity)` returns `[0, ...splitYs, height]`. The `splitImage()` method converts split points to dataURLs. Modes are dispatched by string name in a switch statement (line 57-72 of imageProcessor.js).
 
 ## Tests
 
-Shared image sizing and upload validation have Node unit tests:
+Shared image sizing, upload validation, and V3 candidate selection have Node unit tests:
 
 ```bash
-node --test tests/book_splitter/imageProcessingUtils.test.js
+node --test tests/book_splitter/imageProcessingUtils.test.js tests/book_splitter/grayDetectorV3Core.test.js
 ```
 
 The complete Browser/Canvas flow still requires opening `index.html` and testing with sample
