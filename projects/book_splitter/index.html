@@ -90,7 +90,24 @@
         </div>
 
         <div class="preview-section" id="previewSection" style="display: none;">
-            <h3>预览结果 (<span id="pageCount">0</span> 个页面)</h3>
+            <div class="preview-header">
+                <h3>预览结果 (<span id="pageCount">0</span> 个页面)</h3>
+                <button class="btn btn-primary" id="editBoundariesBtn">✂️ 调整分割线</button>
+            </div>
+
+            <div class="boundary-editor-toolbar" id="boundaryEditorToolbar" style="display: none;">
+                <div>
+                    <strong>调整模式</strong>
+                    <p class="hint">拖动每页底部橙色手柄，或使用按钮和坐标输入精确调整。</p>
+                </div>
+                <div class="boundary-editor-actions">
+                    <span class="boundary-dirty-indicator" id="boundaryDirtyIndicator">尚未修改</span>
+                    <button class="btn btn-secondary" id="resetBoundariesBtn">重置为自动结果</button>
+                    <button class="btn btn-primary" id="applyBoundariesBtn">更新预览</button>
+                    <button class="btn btn-secondary" id="finishBoundariesBtn">完成调整</button>
+                </div>
+            </div>
+
             <div class="preview-grid" id="previewGrid"></div>
             <div class="filename-input-group">
                 <label for="exportFilename">

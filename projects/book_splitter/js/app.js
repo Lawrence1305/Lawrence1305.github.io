@@ -40,6 +40,12 @@ class ImageSplitterApp {
         this.previewSection = document.getElementById('previewSection');
         this.previewGrid = document.getElementById('previewGrid');
         this.pageCount = document.getElementById('pageCount');
+        this.editBoundariesBtn = document.getElementById('editBoundariesBtn');
+        this.boundaryEditorToolbar = document.getElementById('boundaryEditorToolbar');
+        this.boundaryDirtyIndicator = document.getElementById('boundaryDirtyIndicator');
+        this.resetBoundariesBtn = document.getElementById('resetBoundariesBtn');
+        this.applyBoundariesBtn = document.getElementById('applyBoundariesBtn');
+        this.finishBoundariesBtn = document.getElementById('finishBoundariesBtn');
 
         // 导出按钮
         this.exportPdfBtn = document.getElementById('exportPdfBtn');
@@ -129,6 +135,34 @@ class ImageSplitterApp {
             this.exportImagesBtn.addEventListener('click', () => this.exportImages());
         }
 
+        if (this.editBoundariesBtn) {
+            this.editBoundariesBtn.addEventListener(
+                'click',
+                () => this.enterBoundaryEditMode()
+            );
+        }
+
+        if (this.resetBoundariesBtn) {
+            this.resetBoundariesBtn.addEventListener(
+                'click',
+                () => this.resetBoundaryEdits()
+            );
+        }
+
+        if (this.applyBoundariesBtn) {
+            this.applyBoundariesBtn.addEventListener(
+                'click',
+                () => this.applyBoundaryEdits()
+            );
+        }
+
+        if (this.finishBoundariesBtn) {
+            this.finishBoundariesBtn.addEventListener(
+                'click',
+                () => this.finishBoundaryEdits()
+            );
+        }
+
         // 检测模式切换
         if (this.detectionMode) {
             this.detectionMode.addEventListener('change', (e) => {
@@ -153,6 +187,11 @@ class ImageSplitterApp {
 
         // 监听滚动事件
         window.addEventListener('scroll', () => this.handleScroll());
+        window.addEventListener('resize', () => {
+            if (this.boundaryEditMode) {
+                this.updateBoundaryGeometry();
+            }
+        });
         this.handleScroll();
     }
 
@@ -192,6 +231,12 @@ class ImageSplitterApp {
         // 隐藏之前的结果
         this.progressSection.style.display = 'none';
         this.previewSection.style.display = 'none';
+        if (this.boundaryEditorToolbar) {
+            this.boundaryEditorToolbar.style.display = 'none';
+        }
+        if (this.editBoundariesBtn) {
+            this.editBoundariesBtn.textContent = '✂️ 调整分割线';
+        }
 
         this.addDebugLog(`文件已加载: ${file.name}`, null, 'success');
     }
@@ -713,32 +758,326 @@ class ImageSplitterApp {
                 );
         }
         this.previewDirty = false;
-        this.previewGrid.innerHTML = '';
-        this.pageCount.textContent = pages.length;
+        this.boundaryEditMode = false;
 
-        pages.forEach((pageDataURL, index) => {
+        if (this.boundaryEditorToolbar) {
+            this.boundaryEditorToolbar.style.display = 'none';
+        }
+        if (this.editBoundariesBtn) {
+            this.editBoundariesBtn.textContent = '✂️ 调整分割线';
+        }
+
+        this.renderNormalPreview();
+        this.updateBoundaryDirtyState();
+        this.previewSection.style.display = 'block';
+        this.addDebugLog('预览已生成', null, 'success');
+    }
+
+    renderNormalPreview() {
+        this.previewGrid.innerHTML = '';
+        this.pageCount.textContent = this.processedPages.length;
+
+        this.processedPages.forEach((pageDataURL, index) => {
             const item = document.createElement('div');
             item.className = 'preview-item';
 
-            const img = document.createElement('img');
-            img.src = pageDataURL;
-            img.alt = `页面 ${index + 1}`;
+            const image = document.createElement('img');
+            image.src = pageDataURL;
+            image.alt = `页面 ${index + 1}`;
 
             const label = document.createElement('p');
             label.textContent = `页面 ${index + 1}`;
 
-            item.appendChild(img);
+            item.appendChild(image);
             item.appendChild(label);
             this.previewGrid.appendChild(item);
         });
+    }
 
-        this.previewSection.style.display = 'block';
-        this.addDebugLog('预览已生成', null, 'success');
+    async enterBoundaryEditMode() {
+        if (this.boundaryEditMode) {
+            await this.finishBoundaryEdits();
+            return;
+        }
+
+        if (!this.currentImage || this.manualSplitPoints.length < 2) return;
+
+        this.boundaryEditMode = true;
+        this.boundaryEditorToolbar.style.display = 'block';
+        this.editBoundariesBtn.textContent = '完成调整';
+        this.renderEditablePreview();
+        this.updateBoundaryDirtyState();
+    }
+
+    renderEditablePreview() {
+        this.previewGrid.innerHTML = '';
+        this.pageCount.textContent = this.manualSplitPoints.length - 1;
+
+        for (
+            let index = 0;
+            index < this.manualSplitPoints.length - 1;
+            index++
+        ) {
+            const item = document.createElement('div');
+            item.className = 'preview-item is-editable';
+            item.dataset.pageIndex = String(index);
+
+            const windowElement = document.createElement('div');
+            windowElement.className = 'boundary-window';
+
+            const image = document.createElement('img');
+            image.className = 'boundary-source-image';
+            image.src = this.previewObjectUrl || this.previewImage.src;
+            image.alt = `页面 ${index + 1}`;
+            windowElement.appendChild(image);
+
+            const topLine = document.createElement('div');
+            topLine.className = 'boundary-line top';
+            windowElement.appendChild(topLine);
+
+            const bottomLine = document.createElement('div');
+            bottomLine.className = 'boundary-line bottom';
+            windowElement.appendChild(bottomLine);
+
+            if (index < this.manualSplitPoints.length - 2) {
+                const handle = document.createElement('button');
+                handle.type = 'button';
+                handle.className = 'boundary-drag-handle';
+                handle.textContent = '↕';
+                handle.dataset.boundaryIndex = String(index + 1);
+                handle.addEventListener('pointerdown', (event) => {
+                    this.startBoundaryDrag(event, index + 1);
+                });
+                windowElement.appendChild(handle);
+            }
+
+            item.appendChild(windowElement);
+
+            if (index < this.manualSplitPoints.length - 2) {
+                item.appendChild(
+                    this.createBoundaryControls(index + 1)
+                );
+            }
+
+            const label = document.createElement('p');
+            label.className = 'boundary-page-label';
+            label.textContent = `页面 ${index + 1}`;
+            item.appendChild(label);
+            this.previewGrid.appendChild(item);
+        }
+
+        requestAnimationFrame(() => this.updateBoundaryGeometry());
+    }
+
+    createBoundaryControls(boundaryIndex) {
+        const controls = document.createElement('div');
+        controls.className = 'boundary-controls';
+
+        const summary = document.createElement('div');
+        summary.dataset.boundarySummary = String(boundaryIndex);
+        controls.appendChild(summary);
+
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.className = 'boundary-coordinate-input';
+        input.dataset.boundaryInput = String(boundaryIndex);
+        input.addEventListener('change', () => {
+            this.setBoundaryValue(boundaryIndex, input.value);
+        });
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                input.blur();
+            }
+        });
+        controls.appendChild(input);
+
+        const row = document.createElement('div');
+        row.className = 'boundary-step-row';
+
+        for (const delta of [-10, -1, 1, 10]) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+            button.addEventListener('click', () => {
+                const current = this.manualSplitPoints[boundaryIndex];
+                this.setBoundaryValue(
+                    boundaryIndex,
+                    current + delta
+                );
+            });
+            row.appendChild(button);
+        }
+
+        controls.appendChild(row);
+        return controls;
+    }
+
+    updateBoundaryGeometry() {
+        if (!this.boundaryEditMode || !this.currentImage) return;
+
+        const cards =
+            this.previewGrid.querySelectorAll('[data-page-index]');
+
+        cards.forEach((card, index) => {
+            const windowElement =
+                card.querySelector('.boundary-window');
+            const sourceImage =
+                card.querySelector('.boundary-source-image');
+            if (!windowElement || !sourceImage) return;
+
+            const scale =
+                windowElement.clientWidth / this.currentImage.width;
+            const startY = this.manualSplitPoints[index];
+            const endY = this.manualSplitPoints[index + 1];
+            const height = endY - startY;
+
+            windowElement.style.height = `${height * scale}px`;
+            sourceImage.style.top = `${-startY * scale}px`;
+
+            const summary = card.querySelector(
+                `[data-boundary-summary="${index + 1}"]`
+            );
+            const input = card.querySelector(
+                `[data-boundary-input="${index + 1}"]`
+            );
+
+            if (summary) {
+                summary.textContent =
+                    `边界 y=${endY}px · 本页 ${height}px`;
+            }
+            if (input) input.value = String(endY);
+        });
+    }
+
+    startBoundaryDrag(event, boundaryIndex) {
+        event.preventDefault();
+        const handle = event.currentTarget;
+        const windowElement = handle.closest('.boundary-window');
+        if (!windowElement) return;
+
+        const startClientY = event.clientY;
+        const startValue = this.manualSplitPoints[boundaryIndex];
+        try {
+            handle.setPointerCapture(event.pointerId);
+        } catch (error) {
+            this.addDebugLog(
+                `拖拽捕获不可用: ${error.message}`,
+                null,
+                'warning'
+            );
+        }
+
+        const move = (moveEvent) => {
+            const delta = BookSplitterManual.pixelDelta(
+                moveEvent.clientY - startClientY,
+                windowElement.clientWidth,
+                this.currentImage.width
+            );
+            this.setBoundaryValue(
+                boundaryIndex,
+                startValue + delta
+            );
+        };
+
+        const finish = () => {
+            handle.removeEventListener('pointermove', move);
+            handle.removeEventListener('pointerup', finish);
+            handle.removeEventListener('pointercancel', finish);
+        };
+
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', finish);
+        handle.addEventListener('pointercancel', finish);
+    }
+
+    setBoundaryValue(boundaryIndex, value) {
+        try {
+            const result = BookSplitterManual.clampBoundary(
+                this.manualSplitPoints,
+                boundaryIndex,
+                value,
+                20
+            );
+            this.manualSplitPoints = result.points;
+            this.previewDirty =
+                this.manualSplitPoints.some(
+                    (point, index) =>
+                        point !== this.detectedSplitPoints[index]
+                );
+            this.updateBoundaryDirtyState();
+            this.updateBoundaryGeometry();
+        } catch (error) {
+            this.addDebugLog(error.message, null, 'warning');
+        }
+    }
+
+    updateBoundaryDirtyState() {
+        if (!this.boundaryDirtyIndicator) return;
+
+        this.boundaryDirtyIndicator.textContent = this.previewDirty
+            ? '有尚未应用的调整'
+            : '当前预览已应用';
+        this.boundaryDirtyIndicator.classList.toggle(
+            'is-dirty',
+            this.previewDirty
+        );
+        this.exportPdfBtn.disabled = this.previewDirty;
+        this.exportImagesBtn.disabled = this.previewDirty;
+    }
+
+    async applyBoundaryEdits() {
+        try {
+            const records = this.buildPageRecords(
+                this.currentImage,
+                this.manualSplitPoints,
+                false
+            );
+            this.processedPages = records.map(
+                (page) => page.dataURL
+            );
+            this.previewDirty = false;
+            this.pageCount.textContent = records.length;
+            this.updateBoundaryDirtyState();
+            this.updateProgress(
+                100,
+                `预览已更新，共 ${records.length} 页`
+            );
+        } catch (error) {
+            alert(`更新预览失败: ${error.message}`);
+            this.addDebugLog(
+                `更新预览失败: ${error.message}`,
+                null,
+                'error'
+            );
+        }
+    }
+
+    async resetBoundaryEdits() {
+        this.manualSplitPoints = [...this.detectedSplitPoints];
+        await this.applyBoundaryEdits();
+        this.renderEditablePreview();
+    }
+
+    async finishBoundaryEdits() {
+        if (this.previewDirty) {
+            await this.applyBoundaryEdits();
+        }
+        if (this.previewDirty) return;
+
+        this.boundaryEditMode = false;
+        this.boundaryEditorToolbar.style.display = 'none';
+        this.editBoundariesBtn.textContent = '✂️ 调整分割线';
+        this.renderNormalPreview();
     }
 
     async exportPDF() {
         if (this.processedPages.length === 0) {
             alert('没有可导出的页面！');
+            return;
+        }
+
+        if (this.previewDirty) {
+            alert('请先点击“更新预览”，再导出文件。');
             return;
         }
 
@@ -799,6 +1138,11 @@ class ImageSplitterApp {
     async exportImages() {
         if (this.processedPages.length === 0) {
             alert('没有可导出的页面！');
+            return;
+        }
+
+        if (this.previewDirty) {
+            alert('请先点击“更新预览”，再导出文件。');
             return;
         }
 
