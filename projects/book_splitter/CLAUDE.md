@@ -11,14 +11,15 @@ Pure frontend static website (no build step, no package manager, no server) that
 `index.html` loads scripts in this dependency chain (order matters):
 1. `jspdf.umd.min.js` (CDN, external)
 2. `js/imageProcessingUtils.js` — shared validation, image loading, analysis sizing
-3. `js/graySeparatorDetector.js` — GraySeparatorDetector (V1)
-4. `js/grayDetectorV3Core.js` — candidate deduplication and page-sequence selection
-5. `js/graySeparatorDetectorV3.js` — GraySeparatorDetectorV3 (improved V1)
-6. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2 (default/recommended)
-7. `js/imageAnalyzer.js` — ImageAnalyzer class
-8. `js/imageProcessor.js` — ImageProcessor class
-9. `js/pdfGenerator.js` — PDFGenerator class
-10. `js/app.js` — ImageSplitterApp (main controller, initializes on DOMContentLoaded)
+3. `js/manualSplitEditor.js` — manual boundary clamping, normalization, drag conversion
+4. `js/graySeparatorDetector.js` — GraySeparatorDetector (V1)
+5. `js/grayDetectorV3Core.js` — candidate deduplication and page-sequence selection
+6. `js/graySeparatorDetectorV3.js` — GraySeparatorDetectorV3 (improved V1)
+7. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2 (default/recommended)
+8. `js/imageAnalyzer.js` — ImageAnalyzer class
+9. `js/imageProcessor.js` — ImageProcessor class
+10. `js/pdfGenerator.js` — PDFGenerator class
+11. `js/app.js` — ImageSplitterApp (main controller, initializes on DOMContentLoaded)
 
 ## Large image processing
 
@@ -86,12 +87,20 @@ Sensitivity (0-100, default 20) normalized as `s = sensitivity / 100`. At s=0 on
 
 All modes share the same interface: `detectSplitPoints(data, width, height, sensitivity)` returns `[0, ...splitYs, height]`. The `splitImage()` method converts split points to dataURLs. Modes are dispatched by string name in a switch statement (line 57-72 of imageProcessor.js).
 
+## Manual boundary editing
+
+Detection results retain the source image and source-coordinate split points. Preview edit
+mode renders page windows over the source image with shared boundaries. Dragging or using
+the `±1`/`±10` controls updates split coordinates; "更新预览" re-crops all pages from the
+manual split points without running separator-page filtering again. Pending edits block
+export until applied.
+
 ## Tests
 
 Shared image sizing, upload validation, and V3 candidate selection have Node unit tests:
 
 ```bash
-node --test tests/book_splitter/imageProcessingUtils.test.js tests/book_splitter/grayDetectorV3Core.test.js
+node --test tests/book_splitter/imageProcessingUtils.test.js tests/book_splitter/grayDetectorV3Core.test.js tests/book_splitter/manualSplitEditor.test.js
 ```
 
 The complete Browser/Canvas flow still requires opening `index.html` and testing with sample
