@@ -32,9 +32,9 @@ const {
 } = globalThis.BookSplitterManual;
 
 test('clamps a boundary between neighboring minimum page heights', () => {
-  const result = clampBoundary([0, 100, 300], 1, 90, 20);
-  assert.deepEqual(result.points, [0, 120, 300]);
-  assert.equal(result.value, 120);
+  const result = clampBoundary([0, 100, 300], 1, 10, 20);
+  assert.deepEqual(result.points, [0, 20, 300]);
+  assert.equal(result.value, 20);
 });
 
 test('ignores an invalid boundary value', () => {
