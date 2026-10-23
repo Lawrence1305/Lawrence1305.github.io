@@ -16,41 +16,31 @@ class ImageProcessor {
     }
 
     async process(file, sensitivity, progressCallback, detectionMode = 'auto') {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const img = new Image();
-                img.onload = () => {
-                    try {
-                        const canvas = document.createElement('canvas');
-                        canvas.width = img.width;
-                        canvas.height = img.height;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0);
+        progressCallback(10, '加载图片...');
+        const image = await BookSplitterUtils.loadImage(file);
 
-                        const imageData = ctx.getImageData(0, 0, img.width, img.height);
-                        const data = imageData.data;
+        progressCallback(25, '创建分析视图...');
+        const analysis = BookSplitterUtils.createAnalysisSurface(image);
+        const splitPointsInAnalysis = this.detectSplitPoints(
+            analysis.data,
+            analysis.width,
+            analysis.height,
+            sensitivity,
+            detectionMode
+        );
+        const splitPoints = BookSplitterUtils.mapSplitPoints(
+            splitPointsInAnalysis,
+            image.height,
+            analysis.height
+        );
 
-                        progressCallback(30, '分析图像...');
+        analysis.canvas.width = 0;
+        analysis.canvas.height = 0;
 
-                        const splitPoints = this.detectSplitPoints(data, img.width, img.height, sensitivity, detectionMode);
-
-                        progressCallback(60, '裁剪页面...');
-
-                        const pages = this.splitImage(img, splitPoints);
-
-                        progressCallback(100, '完成');
-                        resolve(pages);
-                    } catch (error) {
-                        reject(error);
-                    }
-                };
-                img.onerror = () => reject(new Error('图片加载失败'));
-                img.src = e.target.result;
-            };
-            reader.onerror = () => reject(new Error('文件读取失败'));
-            reader.readAsDataURL(file);
-        });
+        progressCallback(60, '裁剪页面...');
+        const pages = this.splitImage(image, splitPoints);
+        progressCallback(100, '完成');
+        return pages;
     }
 
     detectSplitPoints(data, width, height, sensitivity, mode) {
