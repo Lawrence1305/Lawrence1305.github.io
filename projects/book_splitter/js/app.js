@@ -3,6 +3,11 @@ class ImageSplitterApp {
         this.currentFile = null;
         this.processedPages = [];
         this.previewObjectUrl = null;
+        this.currentImage = null;
+        this.detectedSplitPoints = [];
+        this.manualSplitPoints = [];
+        this.boundaryEditMode = false;
+        this.previewDirty = false;
         this.initElements();
         this.bindEvents();
     }
@@ -161,6 +166,11 @@ class ImageSplitterApp {
         }
 
         this.currentFile = file;
+        this.currentImage = null;
+        this.detectedSplitPoints = [];
+        this.manualSplitPoints = [];
+        this.boundaryEditMode = false;
+        this.previewDirty = false;
 
         // 显示文件信息
         this.fileName.textContent = file.name;
@@ -268,91 +278,95 @@ class ImageSplitterApp {
         }
     }
 
-    async processWithGrayDetector(detector, options, img, expectedPages) {
-        const splitPoints = detector.detect(img, expectedPages, options);
+    buildPageRecords(image, splitPoints, analyze = false, onProgress = null) {
+        const records = [];
+        const pageCount = Math.max(1, splitPoints.length - 1);
 
-        if (splitPoints.length <= 2) {
+        for (let index = 0; index < splitPoints.length - 1; index++) {
+            const startY = splitPoints[index];
+            const endY = splitPoints[index + 1];
+            const height = endY - startY;
+            if (height <= 0) continue;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = height;
+            const context = canvas.getContext('2d', {
+                willReadFrequently: analyze
+            });
+
+            if (!context) {
+                throw new Error(`无法创建页面 ${index + 1} 的 Canvas`);
+            }
+
+            try {
+                context.drawImage(
+                    image,
+                    0,
+                    startY,
+                    image.width,
+                    height,
+                    0,
+                    0,
+                    image.width,
+                    height
+                );
+
+                records.push({
+                    dataURL: canvas.toDataURL('image/png'),
+                    analysis: analyze
+                        ? this.analyzePageContent(canvas)
+                        : null,
+                    startY,
+                    endY,
+                    height,
+                    index
+                });
+            } finally {
+                canvas.width = 0;
+                canvas.height = 0;
+            }
+
+            if (onProgress) {
+                onProgress(index, pageCount);
+            }
+        }
+
+        return records;
+    }
+
+    async processWithGrayDetector(detector, options, img, expectedPages) {
+        const detectedPoints = detector.detect(
+            img,
+            expectedPages,
+            options
+        );
+
+        if (detectedPoints.length <= 2) {
             throw new Error('未检测到灰色分隔线，请尝试其他检测模式或调整灵敏度');
         }
+
+        const splitPoints = BookSplitterManual.normalizeSplitPoints(
+            detectedPoints,
+            img.height
+        );
 
         this.updateProgress(
             60,
             `检测到 ${splitPoints.length - 2} 个分割点，开始裁剪...`
         );
 
-        const allPages = [];
-        for (let i = 0; i < splitPoints.length - 1; i++) {
-            const startY = splitPoints[i];
-            const endY = splitPoints[i + 1];
-            const height = endY - startY;
-
-            if (height <= 0) {
-                this.addDebugLog(
-                    `跳过无效页面 ${i + 1}: 高度 = ${height}`,
-                    null,
-                    'warning'
+        const allPages = this.buildPageRecords(
+            img,
+            splitPoints,
+            true,
+            (index, pageCount) => {
+                this.updateProgress(
+                    60 + (index / pageCount) * 20,
+                    `裁剪页面 ${index + 1}/${pageCount}...`
                 );
-                continue;
             }
-
-            const pageCanvas = document.createElement('canvas');
-            pageCanvas.width = img.width;
-            pageCanvas.height = height;
-            const pageContext = pageCanvas.getContext('2d', {
-                willReadFrequently: true
-            });
-
-            if (!pageContext) {
-                this.addDebugLog(
-                    `无法创建页面 ${i + 1} 的 Canvas`,
-                    null,
-                    'warning'
-                );
-                continue;
-            }
-
-            try {
-                pageContext.drawImage(
-                    img,
-                    0,
-                    startY,
-                    img.width,
-                    height,
-                    0,
-                    0,
-                    img.width,
-                    height
-                );
-
-                const analysis = this.analyzePageContent(pageCanvas);
-                const dataURL = pageCanvas.toDataURL('image/png');
-
-                allPages.push({
-                    dataURL,
-                    analysis,
-                    startY,
-                    endY,
-                    height,
-                    index: i
-                });
-            } catch (error) {
-                this.addDebugLog(
-                    `裁剪页面 ${i + 1} 失败: ${error.message}`,
-                    null,
-                    'warning'
-                );
-            } finally {
-                pageCanvas.width = 0;
-                pageCanvas.height = 0;
-            }
-
-            const progress =
-                60 + (i / (splitPoints.length - 1)) * 20;
-            this.updateProgress(
-                progress,
-                `裁剪页面 ${i + 1}/${splitPoints.length - 1}...`
-            );
-        }
+        );
 
         if (allPages.length === 0) {
             throw new Error('裁剪失败：没有生成任何有效页面');
@@ -369,7 +383,7 @@ class ImageSplitterApp {
             allPages,
             img.height
         );
-        const selectedPages =
+        const retained =
             filteredPages.length > 0 ? filteredPages : allPages;
 
         if (filteredPages.length === 0) {
@@ -386,7 +400,28 @@ class ImageSplitterApp {
             );
         }
 
-        return selectedPages.map((page) => page.dataURL);
+        if (retained.length === allPages.length) {
+            return {
+                pages: retained.map((page) => page.dataURL),
+                splitPoints
+            };
+        }
+
+        const normalizedPoints =
+            BookSplitterManual.normalizeFromPages(
+                retained,
+                img.height
+            );
+        const recropped = this.buildPageRecords(
+            img,
+            normalizedPoints,
+            false
+        );
+
+        return {
+            pages: recropped.map((page) => page.dataURL),
+            splitPoints: normalizedPoints
+        };
     }
 
     async processImage() {
@@ -410,6 +445,11 @@ class ImageSplitterApp {
             this.addDebugLog(`期望页数: ${expectedPages === 0 ? '自动检测' : expectedPages}`, null, 'info');
 
             let pages;
+            let splitPoints;
+
+            this.updateProgress(10, '加载图片...');
+            const sourceImage = await this.loadImage(this.currentFile);
+            this.currentImage = sourceImage;
 
             if (detectionMode === 'grayV2') {
                 this.addDebugLog('使用灰色分隔线检测器 V2', null, 'info');
@@ -419,16 +459,15 @@ class ImageSplitterApp {
                     this.addDebugLog(msg, data, type);
                 });
 
-                this.updateProgress(10, '加载图片...');
-                const img = await this.loadImage(this.currentFile);
-
                 this.updateProgress(30, '检测灰色分隔线 V2...');
-                pages = await this.processWithGrayDetector(
+                const result = await this.processWithGrayDetector(
                     detector,
                     { sensitivity },
-                    img,
+                    sourceImage,
                     expectedPages
                 );
+                pages = result.pages;
+                splitPoints = result.splitPoints;
             } else if (detectionMode === 'gray' || detectionMode === 'grayV3') {
                 this.addDebugLog(
                     detectionMode === 'grayV3'
@@ -445,9 +484,6 @@ class ImageSplitterApp {
                     this.addDebugLog(msg, data, type);
                 });
 
-                this.updateProgress(10, '加载图片...');
-                const img = await this.loadImage(this.currentFile);
-
                 this.updateProgress(30, '检测灰色分隔线...');
 
                 // 灵敏度影响检测参数：灵敏度越高越容易检测到分隔线
@@ -455,7 +491,7 @@ class ImageSplitterApp {
                 const s = sensitivity / 10;   // 归一化到旧版 1-10 范围
                 const sf = sensitivity / 100; // 归一化到 0.01-1.0
 
-                pages = await this.processWithGrayDetector(
+                const result = await this.processWithGrayDetector(
                     detector,
                     {
                         // 最小分隔线高度：灵敏度越高允许越小的分隔线
@@ -476,9 +512,11 @@ class ImageSplitterApp {
                         brightnessChangeThreshold: 15 - s * 1.2,
                         edgeDensityChangeThreshold: 0.5 - sf * 0.35
                     },
-                    img,
+                    sourceImage,
                     expectedPages
                 );
+                pages = result.pages;
+                splitPoints = result.splitPoints;
             } else {
                 this.addDebugLog(`使用 ${this.getDetectionModeName(detectionMode)}`, null, 'info');
 
@@ -487,14 +525,16 @@ class ImageSplitterApp {
                     this.addDebugLog(msg, data, type);
                 });
 
-                pages = await processor.process(
-                    this.currentFile,
+                const result = await processor.process(
+                    sourceImage,
                     sensitivity,
                     (progress, message) => {
                         this.updateProgress(progress, message);
                     },
                     detectionMode
                 );
+                pages = result.pages;
+                splitPoints = result.splitPoints;
             }
 
             if (pages.length === 0) {
@@ -504,7 +544,16 @@ class ImageSplitterApp {
             this.updateProgress(100, `处理完成! 共 ${pages.length} 个页面`);
             this.addDebugLog(`✓ 成功处理 ${pages.length} 个页面`, null, 'success');
 
-            this.displayPreview(pages);
+            this.detectedSplitPoints =
+                BookSplitterManual.normalizeSplitPoints(
+                    splitPoints,
+                    sourceImage.height
+                );
+            this.manualSplitPoints = [
+                ...this.detectedSplitPoints
+            ];
+            this.previewDirty = false;
+            this.displayPreview(pages, this.manualSplitPoints);
 
         } catch (error) {
             alert('处理失败: ' + error.message);
@@ -654,8 +703,16 @@ class ImageSplitterApp {
         return BookSplitterUtils.loadImage(file);
     }
 
-    displayPreview(pages) {
+    displayPreview(pages, splitPoints = this.manualSplitPoints) {
         this.processedPages = pages;
+        if (this.currentImage && splitPoints && splitPoints.length >= 2) {
+            this.manualSplitPoints =
+                BookSplitterManual.normalizeSplitPoints(
+                    splitPoints,
+                    this.currentImage.height
+                );
+        }
+        this.previewDirty = false;
         this.previewGrid.innerHTML = '';
         this.pageCount.textContent = pages.length;
 

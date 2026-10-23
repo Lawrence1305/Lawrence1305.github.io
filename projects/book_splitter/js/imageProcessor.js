@@ -15,10 +15,7 @@ class ImageProcessor {
         }
     }
 
-    async process(file, sensitivity, progressCallback, detectionMode = 'auto') {
-        progressCallback(10, '加载图片...');
-        const image = await BookSplitterUtils.loadImage(file);
-
+    async process(image, sensitivity, progressCallback, detectionMode = 'auto') {
         progressCallback(25, '创建分析视图...');
         const analysis = BookSplitterUtils.createAnalysisSurface(image);
         const splitPointsInAnalysis = this.detectSplitPoints(
@@ -40,7 +37,7 @@ class ImageProcessor {
         progressCallback(60, '裁剪页面...');
         const pages = this.splitImage(image, splitPoints);
         progressCallback(100, '完成');
-        return pages;
+        return { pages, splitPoints };
     }
 
     detectSplitPoints(data, width, height, sensitivity, mode) {
