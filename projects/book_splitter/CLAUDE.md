@@ -10,12 +10,23 @@ Pure frontend static website (no build step, no package manager, no server) that
 
 `index.html` loads scripts in this dependency chain (order matters):
 1. `jspdf.umd.min.js` (CDN, external)
-2. `js/graySeparatorDetector.js` — GraySeparatorDetector (V1)
-3. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2 (default/recommended)
-4. `js/imageAnalyzer.js` — ImageAnalyzer class
-5. `js/imageProcessor.js` — ImageProcessor class
-6. `js/pdfGenerator.js` — PDFGenerator class
-7. `js/app.js` — ImageSplitterApp (main controller, initializes on DOMContentLoaded)
+2. `js/imageProcessingUtils.js` — shared validation, image loading, analysis sizing
+3. `js/graySeparatorDetector.js` — GraySeparatorDetector (V1)
+4. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2 (default/recommended)
+5. `js/imageAnalyzer.js` — ImageAnalyzer class
+6. `js/imageProcessor.js` — ImageProcessor class
+7. `js/pdfGenerator.js` — PDFGenerator class
+8. `js/app.js` — ImageSplitterApp (main controller, initializes on DOMContentLoaded)
+
+## Large image processing
+
+Image loading uses temporary object URLs. Detectors draw the source into a bounded analysis
+Canvas (maximum 1600 × 12000 and 8 megapixels), run detection there, and map split points
+back to source coordinates. Crops are drawn directly from the source image; page Canvas
+instances are released after their PNG data URL is produced.
+
+Uploads are limited to 20 MiB in `imageProcessingUtils.js`. Keep that shared validation in
+sync with the visible hint in `index.html`.
 
 ## Architecture: three processing paths
 
@@ -54,6 +65,13 @@ Sensitivity (0-100, default 20) normalized as `s = sensitivity / 100`. At s=0 on
 
 All modes share the same interface: `detectSplitPoints(data, width, height, sensitivity)` returns `[0, ...splitYs, height]`. The `splitImage()` method converts split points to dataURLs. Modes are dispatched by string name in a switch statement (line 57-72 of imageProcessor.js).
 
-## No tests
+## Tests
 
-There is no test suite for this project. The only way to verify changes is to open `index.html` in a browser and manually test with sample book images.
+Shared image sizing and upload validation have Node unit tests:
+
+```bash
+node --test tests/book_splitter/imageProcessingUtils.test.js
+```
+
+The complete Browser/Canvas flow still requires opening `index.html` and testing with sample
+book images.
