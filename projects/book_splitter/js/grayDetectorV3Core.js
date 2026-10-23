@@ -23,15 +23,13 @@
     let current = null;
 
     for (const candidate of sorted) {
-      if (!current || candidate.middle - current.max > minGap) {
+      if (!current || candidate.middle - current.anchor > minGap) {
         if (current) clusters.push(current);
         current = {
-          min: candidate.middle,
-          max: candidate.middle,
+          anchor: candidate.middle,
           best: candidate
         };
       } else {
-        current.max = Math.max(current.max, candidate.middle);
         if (candidateQuality(candidate) > candidateQuality(current.best)) {
           current.best = candidate;
         }
@@ -174,10 +172,10 @@
       quality,
       coefficient,
       total:
-        strongSupport +
+        strongSupport * 0.5 +
         quality * 0.25 +
-        Math.max(0, 1 - coefficient) * 0.2 -
-        sequence.pageCount * 0.001
+        Math.max(0, 1 - coefficient) * 1.4 -
+        sequence.pageCount * 0.06
     };
   }
 

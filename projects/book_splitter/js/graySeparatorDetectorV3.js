@@ -15,26 +15,38 @@ class GraySeparatorDetectorV3 extends GraySeparatorDetector {
                 analysis.width,
                 analysis.height
             );
-            const boundaries = this.detectRegionChanges(rows, config);
-            const rawCandidates = this.findSeparatorCandidates(
-                boundaries,
-                rows,
-                analysis.data,
-                analysis.width,
-                config
+            const configs = this.buildCandidateConfigs(
+                config,
+                analysis.scaleY
             );
-            const validCandidates = this.validateGraySeparators(
-                rawCandidates,
-                analysis.data,
-                analysis.width,
-                config
+            const validCandidates = configs.flatMap(
+                (candidateConfig) => {
+                    const boundaries = this.detectRegionChanges(
+                        rows,
+                        candidateConfig
+                    );
+                    const rawCandidates =
+                        this.findSeparatorCandidates(
+                            boundaries,
+                            rows,
+                            analysis.data,
+                            analysis.width,
+                            candidateConfig
+                        );
+                    return this.validateGraySeparators(
+                        rawCandidates,
+                        analysis.data,
+                        analysis.width,
+                        candidateConfig
+                    );
+                }
             );
             const refined = validCandidates.map((candidate) =>
                 this.refineCandidate(candidate, rows, config)
             );
             const minGap = Math.max(
                 6,
-                Math.round(analysis.height * 0.003)
+                Math.round(analysis.height * 0.005)
             );
             const candidates = BookSplitterV3Core.dedupeCandidates(
                 refined,
@@ -121,7 +133,7 @@ class GraySeparatorDetectorV3 extends GraySeparatorDetector {
             grayBrightnessMax:
                 options.grayBrightnessMax || 230 + s * 3,
             grayColorDiffMax:
-                options.grayColorDiffMax || 15 + s * 4,
+                Math.min(options.grayColorDiffMax || 15 + s * 4, 27),
             grayVarianceMax:
                 options.grayVarianceMax || 10 + s * 3,
             minGrayRatio:
@@ -137,7 +149,10 @@ class GraySeparatorDetectorV3 extends GraySeparatorDetector {
             maxSeparatorHeight: Math.max(
                 1,
                 Math.round(
-                    (options.maxSeparatorHeight || 37.5) * scaleY
+                    Math.min(
+                        options.maxSeparatorHeight || 37.5,
+                        37.5
+                    ) * scaleY
                 )
             ),
             minPageHeight: Math.max(
@@ -149,6 +164,84 @@ class GraySeparatorDetectorV3 extends GraySeparatorDetector {
                 )
             )
         };
+    }
+
+    buildCandidateConfigs(baseConfig, scaleY) {
+        const makeConfig = (
+            maxSourceHeight,
+            colorDifference,
+            minGrayRatio,
+            varianceThreshold,
+            brightnessThreshold,
+            edgeThreshold,
+            grayBrightnessMin,
+            grayBrightnessMax,
+            grayVarianceMax
+        ) => ({
+            ...baseConfig,
+            maxSeparatorHeight: Math.max(
+                1,
+                Math.round(maxSourceHeight * scaleY)
+            ),
+            grayColorDiffMax: colorDifference,
+            grayBrightnessMin,
+            grayBrightnessMax,
+            grayVarianceMax,
+            minGrayRatio: Math.min(
+                baseConfig.minGrayRatio,
+                minGrayRatio
+            ),
+            varianceChangeThreshold: varianceThreshold,
+            brightnessChangeThreshold: brightnessThreshold,
+            edgeDensityChangeThreshold: edgeThreshold
+        });
+
+        return [
+            makeConfig(
+                37.5,
+                27,
+                0.55,
+                baseConfig.varianceChangeThreshold,
+                baseConfig.brightnessChangeThreshold,
+                baseConfig.edgeDensityChangeThreshold,
+                baseConfig.grayBrightnessMin,
+                baseConfig.grayBrightnessMax,
+                baseConfig.grayVarianceMax
+            ),
+            makeConfig(
+                60,
+                32,
+                0.52,
+                0.36,
+                10,
+                0.36,
+                155,
+                245,
+                25
+            ),
+            makeConfig(
+                100,
+                36,
+                0.5,
+                0.3,
+                8,
+                0.3,
+                150,
+                250,
+                30
+            )
+        ].filter(
+            (config, index, configs) =>
+                configs.findIndex(
+                    (candidate) =>
+                        candidate.maxSeparatorHeight ===
+                            config.maxSeparatorHeight &&
+                        candidate.grayColorDiffMax ===
+                            config.grayColorDiffMax &&
+                        candidate.minGrayRatio ===
+                            config.minGrayRatio
+                ) === index
+        );
     }
 
     refineCandidate(candidate, rows, config) {

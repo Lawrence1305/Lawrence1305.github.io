@@ -25,6 +25,22 @@ test('deduplicates nearby candidates and keeps the highest score', () => {
   );
 });
 
+test('keeps distinct non-overlapping separator bands', () => {
+  const result = dedupeCandidates(
+    [
+      { start: 100, end: 110, middle: 105, score: 60 },
+      { start: 106, end: 116, middle: 111, score: 82 },
+      { start: 120, end: 130, middle: 125, score: 70 }
+    ],
+    10
+  );
+
+  assert.deepEqual(
+    result.map((item) => item.middle),
+    [111, 125]
+  );
+});
+
 test('selects exactly nineteen separators for a twenty-page request', () => {
   const candidates = Array.from({ length: 19 }, (_, index) => ({
     middle: (index + 1) * 1000,
