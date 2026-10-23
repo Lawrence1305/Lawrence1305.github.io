@@ -6,10 +6,12 @@ Add a new V3 gray-separator detector that retains V1's strengths while reducing 
 separators caused by large blank areas inside pages. V1 and V2 remain available and
 unchanged in behavior.
 
-The supplied reference image is 1609 x 44387 pixels and contains approximately 20 pages.
-V1's automatic result currently finds 20 pages, but its candidates include many blank
-regions inside pages. Expected-page selection can therefore choose a boundary from internal
-whitespace when page heights vary or the expected count is inaccurate.
+The supplied reference image is 1609 x 44387 pixels and should produce 32 pages. V1's
+automatic result finds only 20 pages. When expected pages are set to 32, V1 still returns
+31 pages because duplicate candidate objects can be selected for different expected slots
+and then collapse during source-coordinate mapping. V1's candidate list also contains many
+blank regions inside pages, so selection can latch onto internal whitespace when page heights
+vary.
 
 ## Chosen Approach
 
@@ -25,24 +27,31 @@ and page-sequence selection.
    and contrast with content immediately above and below.
 4. Merge candidates that are close enough to represent the same separator, retaining the
    higher-quality representative.
+5. Preserve weak candidates separately. They are used only when the requested page count
+   requires more cuts than the high-confidence sequence provides.
 
 ### Page-sequence selection
 
 Use dynamic programming to select a sequence of separator candidates instead of independently
 choosing the nearest candidate to evenly spaced positions.
 
-- When the user supplies an expected page count, select exactly that many pages while allowing
+- When the user supplies an expected page count, return exactly that many pages while allowing
   page heights to vary within a bounded range.
 - In automatic mode, evaluate plausible page counts and prefer the sequence with strong
   separator scores, stable recurring page height, and no overlapping cuts.
 - Keep the image top and bottom as fixed boundaries.
 - Reject sequences whose page heights are too short or whose separator confidence is too low.
 
+If an expected count cannot be met with reliable candidates, split the largest current page
+at the highest-quality weak candidate inside it. If no weak candidate exists, divide that
+page evenly and realign the synthetic cut to the nearest low-activity row. This guarantees
+the requested page count while keeping the final cut in whitespace whenever possible.
+
 ### Fallback
 
-If V3 cannot produce a confident page sequence, it returns V1's result for the same image,
-expected-page count, and sensitivity. This preserves V1's existing behavior rather than
-returning a partial segmentation.
+If automatic mode cannot produce a confident page sequence, V3 returns V1's result for the
+same image and sensitivity. Expected-page mode never falls back to a result with the wrong
+page count; it follows the weak-candidate and maximum-page completion rules above.
 
 ## Components
 
@@ -75,9 +84,8 @@ returning a partial segmentation.
 - Add unit tests for candidate deduplication and page-sequence selection using deterministic
   synthetic candidates.
 - Run the new tests with the existing Book Splitter utility tests.
-- On the supplied image, V3 automatic mode should produce 20 pages.
-- On the supplied image with expected pages set to 20, V3 should produce 20 pages with
-  boundaries centered in the page separators rather than internal blank areas.
+- On the supplied image, V3 automatic mode should produce 32 pages.
+- On the supplied image with expected pages set to 32, V3 must produce exactly 32 pages.
 - Check sensitivity values 20, 50, and 80 for stable page counts on the supplied image.
 - Verify V1 and V2 still run without errors.
 - Run `npm run build`.
