@@ -130,7 +130,10 @@ class ImageSplitterApp {
                 const mode = e.target.value;
                 const expectedPagesGroup = document.getElementById('expectedPagesGroup');
                 if (expectedPagesGroup) {
-                    expectedPagesGroup.style.display = (mode === 'gray' || mode === 'grayV2') ? 'block' : 'none';
+                    expectedPagesGroup.style.display =
+                        mode === 'gray' || mode === 'grayV2' || mode === 'grayV3'
+                            ? 'block'
+                            : 'none';
                 }
             });
         }
@@ -426,10 +429,18 @@ class ImageSplitterApp {
                     img,
                     expectedPages
                 );
-            } else if (detectionMode === 'gray') {
-                this.addDebugLog('使用灰色分隔线检测器', null, 'info');
+            } else if (detectionMode === 'gray' || detectionMode === 'grayV3') {
+                this.addDebugLog(
+                    detectionMode === 'grayV3'
+                        ? '使用灰色分隔线检测器 V3'
+                        : '使用灰色分隔线检测器',
+                    null,
+                    'info'
+                );
 
-                const detector = new GraySeparatorDetector();
+                const detector = detectionMode === 'grayV3'
+                    ? new GraySeparatorDetectorV3()
+                    : new GraySeparatorDetector();
                 detector.setDebugMode(this.showDebug ? this.showDebug.checked : false, (msg, data, type) => {
                     this.addDebugLog(msg, data, type);
                 });
