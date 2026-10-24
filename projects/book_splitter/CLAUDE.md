@@ -15,7 +15,7 @@ Pure frontend static website (no build step, no package manager, no server) that
 4. `js/graySeparatorDetector.js` — GraySeparatorDetector (V1)
 5. `js/grayDetectorV3Core.js` — candidate deduplication and page-sequence selection
 6. `js/graySeparatorDetectorV3.js` — GraySeparatorDetectorV3 (improved V1)
-7. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2 (default/recommended)
+7. `js/graySeparatorDetectorV2.js` — GraySeparatorDetectorV2
 8. `js/imageAnalyzer.js` — ImageAnalyzer class
 9. `js/imageProcessor.js` — ImageProcessor class
 10. `js/pdfGenerator.js` — PDFGenerator class
@@ -28,15 +28,15 @@ Canvas (maximum 1600 × 12000 and 8 megapixels), run detection there, and map sp
 back to source coordinates. Crops are drawn directly from the source image; page Canvas
 instances are released after their PNG data URL is produced.
 
-Uploads are limited to 20 MiB in `imageProcessingUtils.js`. Keep that shared validation in
-sync with the visible hint in `index.html`.
+Image validation has no default byte limit in `imageProcessingUtils.js`; callers may still
+provide an explicit finite limit. Keep the unlimited upload hint in `index.html` in sync.
 
 ## Architecture: four processing paths
 
-**Path A — Gray separator V2 (default, "推荐"):**
+**Path A — Gray separator V2:**
 `app.processImage()` creates a `GraySeparatorDetectorV2`, calls `detector.detect(img, expectedPages, { sensitivity })`. V2 directly scans for contiguous gray bands (rows with low color variance, R≈G≈B, moderate brightness), scores them by gray purity + uniformity + context contrast + thickness, then selects the best set of non-overlapping bands. Returns a `splitPoints` array. The rest (canvas slicing, `filterSeparatorPages`, preview) is identical to V1.
 
-**Path B — Gray separator V1:**
+**Path B — Gray separator V1 (default):**
 Same flow as V2 but uses `GraySeparatorDetector`. The V1 approach detects region-change boundaries first, then validates candidate regions as light-gray after the fact.
 
 **Path C — Gray separator V3 (improved V1):**
@@ -46,13 +46,21 @@ results, and selects a page sequence with dynamic programming. Expected page cou
 exact; automatic mode falls back to V1 when no confident sequence is available.
 
 **Path D — All other modes (auto/gradient/edge/projection/color/hybrid):**
-`app.processImage()` delegates to `ImageProcessor.process(file, sensitivity, progressCallback, detectionMode)`, which internally dispatches to one of six detection methods. Returns an array of `dataURL` strings directly.
+`app.processImage()` delegates to `ImageProcessor.process(image, sensitivity, progressCallback, detectionMode)`, which internally dispatches to one of six detection methods and returns page data URLs plus source split points.
+
+## Unlimited uploads and exact page counts
+
+Image validation has no default byte limit; callers may still pass an explicit finite limit.
+Gray modes V1/V2/V3 enforce a non-zero expected page count after detection. Counts are
+reduced by merging the smallest adjacent page pair, or increased by splitting the tallest
+page at its midpoint. Impossible counts below the 20-pixel page-height constraint throw an
+error. V1 is the default selector option.
 
 All paths ultimately produce an array of page `dataURL` strings stored in
 `this.processedPages`, displayed in the preview grid, then exported by `PDFGenerator` or
 downloaded directly as PNGs.
 
-## GraySeparatorDetectorV2 pipeline (default)
+## GraySeparatorDetectorV2 pipeline
 
 V2 detects page gaps by finding low-activity regions (regardless of color — works for white gaps, gray bands, or any uniform separators):
 
