@@ -80,6 +80,74 @@
     return normalizeSplitPoints(points, imageHeight);
   }
 
+  function enforcePageCount(
+    points,
+    imageHeight,
+    expectedPages,
+    minPageHeight = 20
+  ) {
+    const normalized = normalizeSplitPoints(points, imageHeight);
+    if (!Number.isInteger(expectedPages) || expectedPages <= 0) {
+      return normalized;
+    }
+
+    const maximumPages = Math.floor(imageHeight / minPageHeight);
+    if (expectedPages > maximumPages) {
+      throw new Error(
+        `期望页数 ${expectedPages} 无法满足：` +
+          `当前图片最多可分割为 ${maximumPages} 页`
+      );
+    }
+
+    const result = [...normalized];
+
+    while (result.length - 1 > expectedPages) {
+      let removeIndex = -1;
+      let smallestCombinedHeight = Infinity;
+
+      for (let index = 1; index < result.length - 1; index++) {
+        const combinedHeight =
+          result[index + 1] - result[index - 1];
+
+        if (combinedHeight < smallestCombinedHeight) {
+          smallestCombinedHeight = combinedHeight;
+          removeIndex = index;
+        }
+      }
+
+      if (removeIndex < 0) {
+        throw new Error('无法减少到期望页数');
+      }
+
+      result.splice(removeIndex, 1);
+    }
+
+    while (result.length - 1 < expectedPages) {
+      let splitIndex = -1;
+      let tallestPage = -1;
+
+      for (let index = 0; index < result.length - 1; index++) {
+        const height = result[index + 1] - result[index];
+
+        if (height > tallestPage) {
+          tallestPage = height;
+          splitIndex = index;
+        }
+      }
+
+      if (splitIndex < 0 || tallestPage < minPageHeight * 2) {
+        throw new Error('无法增加到期望页数');
+      }
+
+      const middle = Math.round(
+        (result[splitIndex] + result[splitIndex + 1]) / 2
+      );
+      result.splice(splitIndex + 1, 0, middle);
+    }
+
+    return result;
+  }
+
   function pixelDelta(deltaDisplay, displayWidth, sourceWidth) {
     if (displayWidth <= 0) return 0;
     return Math.round((deltaDisplay * sourceWidth) / displayWidth);
@@ -87,6 +155,7 @@
 
   return {
     clampBoundary,
+    enforcePageCount,
     normalizeSplitPoints,
     normalizeFromPages,
     pixelDelta
