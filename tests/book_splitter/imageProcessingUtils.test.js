@@ -10,23 +10,35 @@ const {
   validateImageFile
 } = globalThis.BookSplitterUtils;
 
-test('accepts an image exactly at the 20 MiB limit', () => {
+test('does not reject a large image by default', () => {
   const result = validateImageFile({
     type: 'image/png',
-    size: MAX_FILE_SIZE_BYTES
+    size: 200 * 1024 * 1024
   });
 
   assert.equal(result.valid, true);
+  assert.equal(result.code, 'ok');
+  assert.equal(MAX_FILE_SIZE_BYTES, Number.POSITIVE_INFINITY);
 });
 
-test('rejects an image over the 20 MiB limit', () => {
-  const result = validateImageFile({
-    type: 'image/png',
-    size: MAX_FILE_SIZE_BYTES + 1
-  });
+test('supports an explicit optional byte limit', () => {
+  const result = validateImageFile(
+    { type: 'image/png', size: 11 },
+    10
+  );
 
   assert.equal(result.valid, false);
   assert.equal(result.code, 'file-too-large');
+});
+
+test('continues to reject non-image files', () => {
+  const result = validateImageFile({
+    type: 'application/pdf',
+    size: 100
+  });
+
+  assert.equal(result.valid, false);
+  assert.equal(result.code, 'not-an-image');
 });
 
 test('bounds a tall analysis image while preserving aspect ratio', () => {

@@ -9,7 +9,7 @@
     root.BookSplitterUtils = api;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
+  const MAX_FILE_SIZE_BYTES = Number.POSITIVE_INFINITY;
   const MAX_ANALYSIS_WIDTH = 1600;
   const MAX_ANALYSIS_HEIGHT = 12000;
   const MAX_ANALYSIS_PIXELS = 8000000;
@@ -37,7 +37,7 @@
       };
     }
 
-    if (file.size > maxBytes) {
+    if (Number.isFinite(maxBytes) && file.size > maxBytes) {
       return {
         valid: false,
         code: 'file-too-large',
