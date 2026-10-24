@@ -35,15 +35,15 @@
                 <label>
                     检测模式:
                     <select id="detectionMode">
-                        <option value="grayV2">灰色分隔线检测 V2 (推荐)</option>
-                        <option value="gray">灰色分隔线检测 V1</option>
+                        <option value="gray" selected>灰色分隔线检测 V1 (默认)</option>
+                        <option value="grayV2">灰色分隔线检测 V2</option>
                         <option value="grayV3">灰色分隔线检测 V3 (改进)</option>
                         <option value="auto">自动亮度检测</option>
                         <option value="gradient">梯度变化检测</option>
                         <option value="edge">边缘检测</option>
                         <option value="projection">投影检测</option>
                         <option value="color">颜色变化检测</option>
-                        <option value="hybrid">混合检测(推荐)</option>
+                        <option value="hybrid">混合检测</option>
                     </select>
                 </label>
             </div>
@@ -52,7 +52,7 @@
                 <label>
                     期望页数 (0=自动):
                     <input type="number" id="expectedPages" min="0" max="100" value="0" style="width: 80px;">
-                    <span class="hint">💡 提示: 输入期望的页数可以提高准确率</span>
+                    <span class="hint">💡 填写后最终页数会严格按此值校准；0 表示自动检测</span>
                 </label>
             </div>
 

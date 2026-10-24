@@ -582,18 +582,55 @@ class ImageSplitterApp {
                 splitPoints = result.splitPoints;
             }
 
-            if (pages.length === 0) {
-                throw new Error('未能检测到有效的页面');
-            }
-
-            this.updateProgress(100, `处理完成! 共 ${pages.length} 个页面`);
-            this.addDebugLog(`✓ 成功处理 ${pages.length} 个页面`, null, 'success');
-
-            this.detectedSplitPoints =
+            const supportsExpectedPages =
+                detectionMode === 'gray' ||
+                detectionMode === 'grayV2' ||
+                detectionMode === 'grayV3';
+            const normalizedSplitPoints =
                 BookSplitterManual.normalizeSplitPoints(
                     splitPoints,
                     sourceImage.height
                 );
+            const enforcedSplitPoints =
+                supportsExpectedPages && expectedPages > 0
+                    ? BookSplitterManual.enforcePageCount(
+                        normalizedSplitPoints,
+                        sourceImage.height,
+                        expectedPages,
+                        20
+                    )
+                    : normalizedSplitPoints;
+            const boundariesChanged =
+                enforcedSplitPoints.length !==
+                    normalizedSplitPoints.length ||
+                enforcedSplitPoints.some(
+                    (point, index) =>
+                        point !== normalizedSplitPoints[index]
+                );
+
+            if (boundariesChanged) {
+                pages = this.buildPageRecords(
+                    sourceImage,
+                    enforcedSplitPoints,
+                    false
+                ).map((page) => page.dataURL);
+            }
+
+            if (pages.length === 0) {
+                throw new Error('未能检测到有效的页面');
+            }
+
+            this.updateProgress(
+                100,
+                `处理完成! 共 ${pages.length} 个页面`
+            );
+            this.addDebugLog(
+                `✓ 成功处理 ${pages.length} 个页面`,
+                null,
+                'success'
+            );
+
+            this.detectedSplitPoints = enforcedSplitPoints;
             this.manualSplitPoints = [
                 ...this.detectedSplitPoints
             ];
