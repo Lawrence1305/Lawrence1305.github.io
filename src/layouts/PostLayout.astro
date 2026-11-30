@@ -1,18 +1,51 @@
 ---
-import BaseLayout from "./BaseLayout.astro";
-import type { BlogSchema } from "../content/config";
-import dayjs from "dayjs";
+import BaseLayout from './BaseLayout.astro';
+import type { BlogSchema } from '../content/config';
+import { formatDate } from '../lib/format';
+import { SITE } from '../config/site';
 
-const { post } = Astro.props as { post: { data: BlogSchema; body: string; slug: string } };
+interface Props {
+  post: { data: BlogSchema; slug: string };
+}
+
+const { post } = Astro.props as Props;
+const { title, description, pubDate, updatedDate, badge, tags = [] } = post.data;
 ---
 
-<BaseLayout title={post.data.title + " — Lawrence"} description={post.data.description} ogType="article">
-  <article class="prose prose-lg max-w-none">
-    <h1>{post.data.title}</h1>
-    <div class="text-base-content/60 text-sm mb-8">
-      {dayjs(post.data.pubDate).format("YYYY年MM月DD日")}
+<BaseLayout title={`${title} — ${SITE.author}`} description={description} ogType="article" narrow>
+  <article class="pt-16 pb-8">
+    <header class="mb-10">
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="eyebrow">{formatDate(pubDate)}</span>
+        {badge && <span class="pill pill--active">{badge}</span>}
+      </div>
+      <h1 class="display mt-4">{title}</h1>
+      {description && <p class="lede mt-5 max-w-2xl">{description}</p>}
+      {
+        tags.length > 0 && (
+          <ul class="mt-6 flex flex-wrap gap-2 list-none p-0">
+            {tags.map((t) => (
+              <li class="pill">#{t}</li>
+            ))}
+          </ul>
+        )
+      }
+      {
+        updatedDate && (
+          <p class="text-body faint mt-4">最后更新：{formatDate(updatedDate)}</p>
+        )
+      }
+    </header>
+
+    <div class="glass glass--panel px-6 py-8 md:px-12 md:py-14">
+      <div class="prose-night">
+        <slot />
+      </div>
     </div>
-    {post.data.badge && <span class="badge badge-primary mb-4">{post.data.badge}</span>}
-    <slot />
+
+    <footer class="mt-12 flex flex-wrap items-center justify-between gap-4">
+      <a href="/blog" class="btn-glass btn-sm">← 返回博客列表</a>
+      <a href="/contact" class="nav__link">有问题？直接联系我</a>
+    </footer>
   </article>
 </BaseLayout>

@@ -1,43 +1,169 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHead from '../components/ui/PageHead.astro';
+import { SITE } from '../config/site';
+
+const channels = [
+  { label: 'Email', value: SITE.email, href: `mailto:${SITE.email}` },
+  { label: 'GitHub', value: 'github.com/Lawrence1305', href: SITE.github },
+  { label: '时区', value: 'UTC+8 · 可约欧美时段', href: '' },
+];
 ---
 
-<BaseLayout title="联系方式 — Lawrence" description="联系Lawrence。">
-  <h1 class="text-3xl font-bold mb-8">联系我</h1>
+<BaseLayout
+  title={`联系方式 — ${SITE.author}`}
+  description="预约 AP / A-Level 数学物理辅导，或与 Lawrence 讨论教学工具合作。"
+>
+  <section class="pt-20 md:pt-24 grid gap-12 lg:grid-cols-12">
+    <div class="lg:col-span-5">
+      <PageHead level={1} eyebrow="Contact" title="联系我" lede="课程咨询、试听安排，或工具层面的合作都可以聊。" />
 
-  <p class="mb-8">如果您有任何问题或合作意向，请通过以下方式联系我：</p>
+      <ul class="grid gap-3 list-none p-0">
+        {
+          channels.map((channel) => (
+            <li class="glass glass--soft flex items-center justify-between gap-4">
+              <span class="eyebrow">{channel.label}</span>
+              {
+                channel.href ? (
+                  <a href={channel.href} target={channel.href.startsWith('http') ? '_blank' : undefined} rel="noopener" class="text-body-lg">
+                    {channel.value}
+                  </a>
+                ) : (
+                  <span class="text-body-lg">{channel.value}</span>
+                )
+              }
+            </li>
+          ))
+        }
+      </ul>
 
-  <div class="space-y-4 mb-10">
-    <div class="flex items-center gap-3">
-      <span class="text-primary font-bold min-w-[4rem]">邮箱</span>
-      <a href="mailto:ylawrence801@outlook.com" class="link link-primary">ylawrence801@outlook.com</a>
+      <p class="text-body faint mt-8">
+        本站为静态站点，没有后端表单服务；下方表单不上传任何内容，只在浏览器里组装一封邮件草稿。
+      </p>
     </div>
-    <div class="flex items-center gap-3">
-      <span class="text-primary font-bold min-w-[4rem]">GitHub</span>
-      <a href="https://github.com/Lawrence1305" target="_blank" class="link link-primary">github.com/Lawrence1305</a>
-    </div>
-  </div>
 
-  <h2 class="text-2xl font-bold mb-4">给我留言</h2>
-  <form class="space-y-4 max-w-lg">
-    <div class="form-control">
-      <label class="label" for="name">
-        <span class="label-text">姓名</span>
-      </label>
-      <input type="text" id="name" name="name" required class="input input-bordered" />
+    <div class="lg:col-span-7">
+      <form class="glass glass--panel grid gap-6" id="contact-form" data-email={SITE.email} novalidate>
+        <div>
+          <label class="field-label" for="name">Name / 姓名或称呼</label>
+          <input class="field" type="text" id="name" name="name" autocomplete="name" placeholder="怎么称呼你" required />
+          <p class="text-body mt-2" data-error-for="name" role="alert" hidden style="color:#e4b863"></p>
+        </div>
+
+        <div>
+          <label class="field-label" for="email">Email / 邮箱</label>
+          <input class="field" type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" required />
+          <p class="text-body mt-2" data-error-for="email" role="alert" hidden style="color:#e4b863"></p>
+        </div>
+
+        <div>
+          <label class="field-label" for="subject">Course / 咨询课程</label>
+          <select class="field" id="subject" name="subject">
+            <option value="AP 物理">AP 物理（1 / 2 / C）</option>
+            <option value="AP 数学">AP 数学（微积分 / 统计）</option>
+            <option value="A-Level 物理">A-Level / IGCSE 物理</option>
+            <option value="A-Level 数学">A-Level / IGCSE 数学</option>
+            <option value="竞赛与笔面试">AMC / TMUA / SAT</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="field-label" for="message">Message / 具体需求</label>
+          <textarea
+            class="field"
+            id="message"
+            name="message"
+            rows="5"
+            placeholder="目标考试、当前年级、希望开始的时间……"
+            required
+          ></textarea>
+          <p class="text-body mt-2" data-error-for="message" role="alert" hidden style="color:#e4b863"></p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4">
+          <button type="submit" class="btn-cta" id="contact-submit">生成邮件草稿</button>
+          <span class="text-body faint" id="contact-hint">校验通过后打开你的邮件客户端</span>
+        </div>
+      </form>
     </div>
-    <div class="form-control">
-      <label class="label" for="email">
-        <span class="label-text">邮箱</span>
-      </label>
-      <input type="email" id="email" name="email" required class="input input-bordered" />
-    </div>
-    <div class="form-control">
-      <label class="label" for="message">
-        <span class="label-text">留言</span>
-      </label>
-      <textarea id="message" name="message" rows="5" required class="textarea textarea-bordered"></textarea>
-    </div>
-    <button type="submit" class="btn btn-primary">发送</button>
-  </form>
+  </section>
 </BaseLayout>
+
+<script>
+  function setupContact() {
+    const form = document.getElementById('contact-form') as HTMLFormElement | null;
+    if (!form || form.dataset.contactReady === '1') return;
+    form.dataset.contactReady = '1';
+
+    const hint = document.getElementById('contact-hint');
+    const submit = document.getElementById('contact-submit') as HTMLButtonElement | null;
+    const emailTo = form.dataset.email ?? '';
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    const setError = (name: string, message: string) => {
+      const slot = form.querySelector<HTMLElement>(`[data-error-for="${name}"]`);
+      const input = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`);
+      if (slot) {
+        slot.textContent = message;
+        slot.hidden = !message;
+      }
+      if (input) {
+        input.setAttribute('aria-invalid', message ? 'true' : 'false');
+        input.style.borderColor = message ? 'rgba(228,184,99,.6)' : '';
+      }
+    };
+
+    form.addEventListener('input', (e) => {
+      const target = e.target as HTMLElement;
+      const name = (target as HTMLInputElement).name;
+      if (name) setError(name, '');
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      const name = String(data.get('name') ?? '').trim();
+      const email = String(data.get('email') ?? '').trim();
+      const message = String(data.get('message') ?? '').trim();
+      const course = String(data.get('subject') ?? '');
+
+      let firstInvalid = '';
+      if (!name) { setError('name', '请填写称呼'); firstInvalid ||= 'name'; }
+      if (!emailRe.test(email)) { setError('email', '邮箱格式看起来不对'); firstInvalid ||= 'email'; }
+      if (message.length < 10) { setError('message', '再多写几句（至少 10 个字符）'); firstInvalid ||= 'message'; }
+      if (firstInvalid) {
+        if (hint) hint.textContent = '还有必填项没通过校验';
+        form.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
+        return;
+      }
+
+      const body = [
+        `姓名/称呼：${name}`,
+        `邮箱：${email}`,
+        `咨询课程：${course}`,
+        '',
+        message,
+      ].join('\n');
+
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = '正在打开邮件客户端…';
+      }
+      window.location.href = `mailto:${emailTo}?subject=${encodeURIComponent(
+        `[课程咨询] ${course}`
+      )}&body=${encodeURIComponent(body)}`;
+
+      if (hint) hint.textContent = `已生成草稿；若客户端未打开，请直接写信至 ${emailTo}`;
+      if (submit) {
+        window.setTimeout(() => {
+          submit.disabled = false;
+          submit.textContent = '生成邮件草稿';
+        }, 1600);
+      }
+    });
+  }
+
+  setupContact();
+  document.addEventListener('astro:page-load', setupContact);
+</script>

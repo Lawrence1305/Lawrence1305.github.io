@@ -1,5 +1,5 @@
 ---
-import type { ExamRow, MetaData } from "../../scripts/types";
+import type { ExamRow, MetaData } from '../../scripts/types';
 
 interface Props {
   exams: ExamRow[];
@@ -7,44 +7,46 @@ interface Props {
 }
 
 const { exams, meta } = Astro.props;
-const jsonExams = JSON.stringify(exams).replace(/</g, "\\u003c");
-const jsonMeta = JSON.stringify(meta).replace(/</g, "\\u003c");
+const jsonExams = JSON.stringify(exams).replace(/</g, '\\u003c');
+const jsonMeta = JSON.stringify(meta).replace(/</g, '\\u003c');
 ---
 
-<div id="exams-app" class="flex flex-col gap-4">
+<div id="exams-app" class="flex flex-col gap-6" data-empty="0">
   <script type="application/json" id="exams-data" set:html={jsonExams}></script>
   <script type="application/json" id="exams-meta" set:html={jsonMeta}></script>
 
-  <div class="tabs tabs-boxed justify-start w-fit" id="board-tabs"></div>
-  <div class="flex flex-wrap items-center gap-2" id="level-chips"></div>
+  <div class="flex flex-wrap items-center gap-3" id="board-tabs" role="tablist" aria-label="考局"></div>
 
-  <div class="flex flex-wrap items-center gap-3">
-    <select id="subject-select" class="select select-bordered select-sm">
-      <option value="">全部科目</option>
-    </select>
-    <input
-      id="search-input"
-      class="input input-bordered input-sm"
-      placeholder="搜索科目 / 试卷编码"
-    />
-    <button id="select-visible" type="button" class="btn btn-sm btn-outline">
-      全选当前结果
-    </button>
-    <span id="result-count" class="text-sm text-base-content/60"></span>
+  <div class="glass">
+    <div class="flex flex-wrap items-end gap-4">
+      <div class="flex items-center gap-3" id="level-chips"></div>
+      <div class="flex-1 min-w-[180px]">
+        <label class="field-label" for="subject-select">Subject</label>
+        <select id="subject-select" class="field">
+          <option value="">全部科目</option>
+        </select>
+      </div>
+      <div class="flex-1 min-w-[220px]">
+        <label class="field-label" for="search-input">Search</label>
+        <input id="search-input" class="field" type="search" placeholder="搜索科目 / 试卷编码" />
+      </div>
+      <button id="select-visible" type="button" class="btn-glass btn-sm">全选当前结果</button>
+      <span id="result-count" class="text-body muted whitespace-nowrap"></span>
+    </div>
   </div>
 
-  <div class="rounded-box border border-base-300 overflow-x-auto">
-    <div class="max-h-[60vh] lg:max-h-[calc(100vh-360px)] overflow-y-auto">
-      <table id="exam-table" class="table table-sm table-zebra w-full">
+  <div class="scroll-frame">
+    <div class="scroll-frame__body">
+      <table id="exam-table" class="table-night">
         <thead>
           <tr>
-            <th class="sticky top-0 z-10 bg-base-100 border-b border-base-300">日期</th>
-            <th class="sticky top-0 z-10 bg-base-100 border-b border-base-300">开考时间</th>
-            <th class="sticky top-0 z-10 bg-base-100 border-b border-base-300">科目</th>
-            <th class="sticky top-0 z-10 bg-base-100 border-b border-base-300">试卷编码</th>
-            <th class="sticky top-0 z-10 bg-base-100 border-b border-base-300">试卷名称</th>
-            <th class="sticky top-0 z-10 bg-base-100 border-b border-base-300">时长</th>
-            <th class="sticky top-0 z-10 bg-base-100 border-b border-base-300">勾选</th>
+            <th scope="col">日期</th>
+            <th scope="col">开考时间</th>
+            <th scope="col">科目</th>
+            <th scope="col">试卷编码</th>
+            <th scope="col">试卷名称</th>
+            <th scope="col">时长</th>
+            <th scope="col">勾选</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -52,34 +54,27 @@ const jsonMeta = JSON.stringify(meta).replace(/</g, "\\u003c");
     </div>
   </div>
 
-  <div class="card bg-base-200 sticky bottom-0 z-20">
-    <div class="card-body p-4 gap-2">
-      <div class="flex flex-wrap items-center gap-3">
-        <h3 class="font-bold">
-          我的考试(<span id="selected-count">0</span>)
-        </h3>
-        <button id="clear-selection" type="button" class="btn btn-sm btn-ghost">
-          清空勾选
-        </button>
-        <div class="flex-1"></div>
-        <button id="export-excel" type="button" class="btn btn-primary btn-sm" disabled>
-          生成 Excel
-        </button>
-        <span class="text-xs text-base-content/50">按考试日期排序导出 .xlsx</span>
-      </div>
-      <ul
-        id="selected-list"
-        class="flex flex-wrap gap-2 max-h-28 overflow-y-auto text-sm list-none pl-0"
-      ></ul>
+  <div class="glass sticky bottom-6" style="border-radius:var(--radius-cards)">
+    <div class="flex flex-wrap items-center gap-4">
+      <h3 class="subheading font-medium">
+        我的考试（<span id="selected-count">0</span>）
+      </h3>
+      <button id="clear-selection" type="button" class="btn-glass btn-sm">清空勾选</button>
+      <div class="flex-1"></div>
+      <button id="export-excel" type="button" class="btn-cta btn-sm" disabled>生成 Excel</button>
+      <span class="text-body faint">按考试日期排序导出 .xlsx</span>
     </div>
+    <ul id="selected-list" class="mt-4 flex flex-wrap gap-2 max-h-28 overflow-y-auto list-none p-0 m-0 text-body"></ul>
+    <p id="selection-empty" class="mt-4 text-body faint">
+      还没有勾选考试。用上方筛选找到科目后点「全选当前结果」，或逐行勾选。
+    </p>
   </div>
-</div>
 </div>
 
 <script>
-  import { initExamsApp } from "../../scripts/exams-app";
+  import { initExamsApp } from '../../scripts/exams-app';
 
-  document.addEventListener("astro:page-load", () => {
+  document.addEventListener('astro:page-load', () => {
     initExamsApp();
   });
 </script>

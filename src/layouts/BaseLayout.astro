@@ -1,34 +1,53 @@
 ---
-import BaseHead from "../components/BaseHead.astro";
-import Header from "../components/Header.astro";
-import Footer from "../components/Footer.astro";
-import { ViewTransitions } from "astro:transitions";
-import { SITE_TITLE, SITE_DESCRIPTION, TRANSITION_API } from "../config";
-import "../styles/global.css";
+import SiteHead from '../components/layout/SiteHead.astro';
+import SiteHeader from '../components/layout/SiteHeader.astro';
+import SiteFooter from '../components/layout/SiteFooter.astro';
+import NightStage from '../components/layout/NightStage.astro';
+import { ViewTransitions } from 'astro:transitions';
+import { SITE, TRANSITION_API } from '../config/site';
+import type { HeadInput } from '../lib/seo';
+import '../styles/global.css';
 
-const {
-  title = SITE_TITLE,
-  description = SITE_DESCRIPTION,
-  image,
-  ogType,
-} = Astro.props;
+interface Props extends HeadInput {
+  /** 阅读型页面使用收窄的正文列 */
+  narrow?: boolean;
+  /** 隐藏页脚（例如 404） */
+  bare?: boolean;
+}
+
+const { narrow = false, bare = false, ...head } = Astro.props as Props;
 ---
 
 <!doctype html>
-<html lang="zh-CN" data-theme="lofi">
+<html lang={SITE.lang}>
   <head>
-    <BaseHead title={title} description={description} image={image} ogType={ogType} />
+    <SiteHead {...head} />
     {TRANSITION_API && <ViewTransitions />}
   </head>
   <body>
-    <div class="bg-base-100 min-h-screen">
-      <Header />
-      <div class="md:flex md:justify-center">
-        <main class="p-6 pt-10 lg:max-w-[900px] max-w-[100vw]">
-          <slot />
-        </main>
+    <NightStage />
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[80] focus:px-4 focus:py-2 focus:rounded-pill focus:bg-champagne focus:text-night-deep"
+    >跳到主要内容</a>
+
+    <SiteHeader />
+
+    <main id="main" style="padding-top: var(--nav-height)">
+      <div class="container-page" class:list={{ 'max-w-[860px]': narrow }} data-page={Astro.url.pathname}>
+        <slot />
       </div>
-      <Footer />
-    </div>
+    </main>
+
+    {!bare && <SiteFooter />}
   </body>
 </html>
+
+<style is:global>
+  /* ViewTransitions 与固定背景层配合：切页时不重绘光斑 */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+</style>

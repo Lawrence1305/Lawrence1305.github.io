@@ -1,0 +1,17 @@
+---
+interface Props {
+  label: string;
+  value: string | number;
+  note?: string;
+  /** 页面上唯一的那一个关键数字才允许用香槟金 */
+  accent?: boolean;
+}
+
+const { label, value, note, accent = false } = Astro.props;
+---
+
+<div class="stat">
+  <div class="stat__label">{label}</div>
+  <div class="stat__value" class:list={{ 'text-champagne': accent }}>{value}</div>
+  {note && <div class="stat__note">{note}</div>}
+</div>

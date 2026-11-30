@@ -1,48 +1,84 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
-import TimeLine from "../components/cv/TimeLine.astro";
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHead from '../components/ui/PageHead.astro';
+import TimeLine from '../components/cv/TimeLine.astro';
+import type { TimelineEvent } from '../scripts/types';
+import { SITE } from '../config/site';
 
-const teachingEvents = [
+const teachingEvents: TimelineEvent[] = [
   {
-    period: "2026年8月 — 至今",
-    title: "国际学科教学端总负责人",
-    company: "新东方",
-    description: "转岗担任国际学科教学端总负责人，统筹国际学科教学、教研与运营相关工作。",
-    tags: ["国际学科", "教学管理"],
+    period: '2026年8月 — 至今',
+    title: '国际学科教学端总负责人',
+    company: '新东方',
+    description: '转岗担任国际学科教学端总负责人，统筹国际学科教学、教研与运营相关工作。',
+    tags: ['国际学科', '教学管理'],
   },
   {
-    period: "2025年11月 — 2026年5月",
-    title: "Hipo 人才培养项目",
-    company: "新东方集团总部",
-    description: "完成集团总部 Hipo 人才培养项目培训，并顺利出池。",
+    period: '2025年11月 — 2026年5月',
+    title: 'Hipo 人才培养项目',
+    company: '新东方集团总部',
+    description: '完成集团总部 Hipo 人才培养项目培训，并顺利出池。',
   },
   {
-    period: "2025年",
-    title: "集团优秀教师",
-    company: "新东方",
-    description: "获评新东方集团优秀教师。",
+    period: '2025年',
+    title: '集团优秀教师',
+    company: '新东方',
+    description: '获评新东方集团优秀教师。',
   },
   {
-    period: "2024年 — 2026年8月",
-    title: "国际学科运营专员 / 教研组长",
-    company: "新东方",
-    description: "兼任国际学科运营专员及教研组长，负责国际学科运营与教研相关工作。",
-    tags: ["运营", "教研"],
+    period: '2024年 — 2026年8月',
+    title: '国际学科运营专员 / 教研组长',
+    company: '新东方',
+    description: '兼任国际学科运营专员及教研组长，负责国际学科运营与教研相关工作。',
+    tags: ['运营', '教研'],
   },
   {
-    period: "2023年4月 — 2026年8月",
-    title: "国际学科物理教师",
-    company: "新东方",
-    description: "入职新东方担任国际学科物理教师，教授AP Physics 1、AP Physics 2、AP Physics C: Mechanics和AP Physics C: E&M。此后陆续扩科：托福听力；AP微积分AB与BC；剑桥考试局的A-Level数学、A-Level物理、进阶数学及IGCSE数学与物理；爱德思考试局的A-Level普通数学、IGCSE数学与A-Level进阶数学；AMC 8、AMC 10、AMC 12等数学竞赛；以及TMUA（剑桥笔面试）。同时一直担任SAT数学教学，目前亦教授AST物理与数学。",
-    tags: ["AP Physics", "AP Calculus", "A-Level", "IGCSE", "SAT", "AMC", "TMUA", "AST", "TOEFL"],
+    period: '2023年4月 — 2026年8月',
+    title: '国际学科物理教师',
+    company: '新东方',
+    description:
+      '入职新东方担任国际学科物理教师，教授 AP Physics 1、AP Physics 2、AP Physics C: Mechanics 和 AP Physics C: E&M。此后陆续扩科：托福听力；AP 微积分 AB 与 BC；剑桥考试局的 A-Level 数学、A-Level 物理、进阶数学及 IGCSE 数学与物理；爱德思考试局的 A-Level 普通数学、IGCSE 数学与 A-Level 进阶数学；AMC 8、AMC 10、AMC 12 等数学竞赛；以及 TMUA（剑桥笔面试）。同时一直担任 SAT 数学教学，目前亦教授 AST 物理与数学。',
+    tags: ['AP Physics', 'AP Calculus', 'A-Level', 'IGCSE', 'SAT', 'AMC', 'TMUA', 'AST', 'TOEFL'],
   },
 ];
 ---
 
-<BaseLayout title="简历 — Lawrence" description="Lawrence的教学经历。">
-  <h1 class="text-3xl font-bold mb-2">简历</h1>
-  <p class="text-base-content/70 mb-8">教学经历</p>
+<BaseLayout title={`简历 — ${SITE.author}`} description="Lawrence 的教学经历与资历。">
+  <section class="pt-20 md:pt-24">
+    <PageHead
+      level={1}
+      eyebrow="Curriculum Vitae"
+      title="简历"
+      lede="国际学科数理教学、教研与运营的一线经历。"
+    />
 
-  <h2 class="text-2xl font-bold mb-6">教学经历</h2>
-  <TimeLine events={teachingEvents} />
+    <div class="grid gap-12 lg:grid-cols-12">
+      <div class="lg:col-span-8">
+        <h2 class="subheading mb-8">教学经历</h2>
+        <TimeLine events={teachingEvents} />
+      </div>
+
+      <aside class="lg:col-span-4">
+        <div class="glass glass--panel lg:sticky" style="top:calc(var(--nav-height) + 32px)">
+          <div class="eyebrow">At a glance</div>
+          <ul class="mt-6 grid gap-4 list-none p-0 text-body-lg">
+            <li class="flex justify-between gap-4">
+              <span class="muted">主授学科</span><span>数学 · 物理</span>
+            </li>
+            <li class="flex justify-between gap-4">
+              <span class="muted">课程体系</span><span>AP · A-Level · IGCSE</span>
+            </li>
+            <li class="flex justify-between gap-4">
+              <span class="muted">竞赛与笔面试</span><span>AMC · TMUA</span>
+            </li>
+            <li class="flex justify-between gap-4">
+              <span class="muted">现任职务</span><span>教学端总负责人</span>
+            </li>
+          </ul>
+          <hr class="divider-glass my-8" />
+          <a href="/contact" class="btn-cta btn-sm w-full justify-center">预约一节试听课</a>
+        </div>
+      </aside>
+    </div>
+  </section>
 </BaseLayout>

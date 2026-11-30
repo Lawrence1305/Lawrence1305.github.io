@@ -22,3 +22,13 @@ export interface MetaData {
   sources: Partial<Record<Board, { page: string; pdf: string }>>;
   stale?: Partial<Record<Board, boolean>>;
 }
+
+/** 简历时间线条目（components/cv 与 pages/cv 共用）。 */
+export interface TimelineEvent {
+  period: string;
+  title: string;
+  company: string;
+  description?: string;
+  tags?: string[];
+}
+

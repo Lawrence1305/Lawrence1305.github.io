@@ -62,6 +62,7 @@ export function initExamsApp(): void {
   const resultCount = root.querySelector<HTMLElement>("#result-count")!;
   const selectedCount = root.querySelector<HTMLElement>("#selected-count")!;
   const selectedList = root.querySelector<HTMLElement>("#selected-list")!;
+  const selectionEmpty = root.querySelector<HTMLElement>("#selection-empty");
   const exportBtn = root.querySelector<HTMLButtonElement>("#export-excel")!;
 
   const filtered = (): ExamRow[] => {
@@ -79,9 +80,12 @@ export function initExamsApp(): void {
   };
 
   const renderTabs = (): void => {
+    boardTabs.setAttribute("role", "tablist");
     boardTabs.innerHTML = BOARD_ORDER.map(
       (b) =>
-        `<button type="button" class="tab ${b === state.board ? "tab-active" : ""}" data-board="${b}">${BOARD_NAMES[b]}</button>`
+        `<button type="button" role="tab" aria-selected="${b === state.board}" class="pill pill-button ${
+          b === state.board ? "pill--active" : ""
+        }" data-board="${b}">${BOARD_NAMES[b]}</button>`
     ).join("");
     boardTabs.querySelectorAll<HTMLButtonElement>("[data-board]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -98,10 +102,10 @@ export function initExamsApp(): void {
 
   const renderChips = (): void => {
     levelChips.innerHTML =
-      `<button type="button" class="btn btn-xs ${state.level === "ALL" ? "btn-primary" : "btn-ghost"}" data-level="ALL">全部</button>` +
+      `<button type="button" class="pill pill-button ${state.level === "ALL" ? "pill--active" : ""}" data-level="ALL">全部</button>` +
       LEVELS.map(
         (l) =>
-          `<button type="button" class="btn btn-xs ${state.level === l ? "btn-primary" : "btn-ghost"}" data-level="${l}">${LEVEL_NAMES[l]}</button>`
+          `<button type="button" class="pill pill-button ${state.level === l ? "pill--active" : ""}" data-level="${l}">${LEVEL_NAMES[l]}</button>`
       ).join("");
     levelChips.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -130,7 +134,7 @@ export function initExamsApp(): void {
     const rows = filtered();
     resultCount.textContent = `共 ${rows.length} 场考试`;
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="text-center text-base-content/50 py-8">无匹配的考试</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center py-12" style="color:rgba(124,156,196,.8)">无匹配的考试，换个筛选条件试试。</td></tr>`;
       return;
     }
     tbody.innerHTML = rows
@@ -140,10 +144,12 @@ export function initExamsApp(): void {
           <td class="whitespace-nowrap">${r.date}</td>
           <td class="whitespace-nowrap">${r.startTime || sessionLabel(r.session)}</td>
           <td>${escapeHtml(subjectLabel(r.subject))}</td>
-          <td class="whitespace-nowrap">${escapeHtml(r.componentCode)}</td>
+          <td class="is-code">${escapeHtml(r.componentCode)}</td>
           <td>${escapeHtml(r.componentTitle)}</td>
           <td class="whitespace-nowrap">${r.duration}</td>
-          <td><input type="checkbox" class="checkbox checkbox-sm" data-id="${rowId(r)}" ${checked} /></td>
+          <td><input type="checkbox" class="check" aria-label="勾选 ${escapeHtml(
+            r.componentCode
+          )}" data-id="${rowId(r)}" ${checked} /></td>
         </tr>`;
       })
       .join("");
@@ -157,9 +163,12 @@ export function initExamsApp(): void {
       .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime))
       .map(
         (r) =>
-          `<li class="badge badge-outline gap-1 whitespace-nowrap py-3">${escapeHtml(r.subject)} ${escapeHtml(r.componentCode)} · ${r.date} ${r.startTime || sessionLabel(r.session)}</li>`
+          `<li class="pill whitespace-nowrap py-2">${escapeHtml(r.subject)} ${escapeHtml(
+            r.componentCode
+          )} · ${r.date} ${r.startTime || sessionLabel(r.session)}</li>`
       )
       .join("");
+    if (selectionEmpty) selectionEmpty.hidden = selectedRows.length > 0;
     exportBtn.disabled = state.selected.size === 0;
   };
 

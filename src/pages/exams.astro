@@ -1,49 +1,82 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
-import ExamTimetable from "../components/exams/ExamTimetable.astro";
-import examsRaw from "../data/exams.json";
-import metaRaw from "../data/meta.json";
-import type { ExamRow, MetaData } from "../scripts/types";
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHead from '../components/ui/PageHead.astro';
+import ExamTimetable from '../components/exams/ExamTimetable.astro';
+import examsRaw from '../data/exams.json';
+import metaRaw from '../data/meta.json';
+import type { ExamRow, MetaData } from '../scripts/types';
+import { SITE } from '../config/site';
+import { formatDateTime } from '../lib/format';
 
 const exams = examsRaw as ExamRow[];
 const meta = metaRaw as MetaData;
+
 const boardName: Record<string, string> = {
-  cambridge: "剑桥国际",
-  oxfordaqa: "牛津AQA",
-  pearson: "培生爱德思",
+  cambridge: '剑桥国际',
+  oxfordaqa: '牛津AQA',
+  pearson: '培生爱德思',
 };
-const updatedAt = meta.generatedAt
-  ? new Date(meta.generatedAt).toLocaleString("zh-CN", { hour12: false })
-  : "";
+const updatedAt = meta.generatedAt ? formatDateTime(meta.generatedAt) : '';
+const staleBoards = Object.entries(meta.stale ?? {}).filter(([, isStale]) => isStale);
+const sources = Object.entries(meta.sources ?? {});
 ---
 
 <BaseLayout
-  title="考试时间表 - Lawrence"
+  title={`考试时间表 — ${SITE.author}`}
   description="British Council 三大考局考试时间表查询与个人 Excel 导出"
 >
-  <h1 class="text-3xl font-bold mb-2">考试时间表</h1>
-  <p class="mb-1 text-base-content/70">
-    数据来源:英国文化教育协会各考局《报名指南》PDF,自动解析。
-  </p>
-  <p class="mb-6 text-sm text-base-content/50">
-    数据更新于 {updatedAt} · 共 {exams.length} 场考试
-  </p>
-  {Object.entries(meta.stale ?? {})
-    .filter(([, isStale]) => isStale)
-    .map(([board]) => (
-      <p class="mb-1 text-sm text-warning">
-        ⚠️ {boardName[board]}数据更新失败(网络原因),当前显示上次同步结果。
-      </p>
-    ))}
-  <ul class="mb-6 text-sm text-base-content/50 space-y-1 list-none pl-0">
-    {Object.entries(meta.sources ?? {}).map(([board, src]) => (
-      <li>
-        {boardName[board]}报名指南:
-        <a class="link link-primary" href={src.pdf} target="_blank" rel="noopener">
-          查看 PDF
-        </a>
-      </li>
-    ))}
-  </ul>
-  <ExamTimetable exams={exams} meta={meta} />
+  <section class="pt-20 md:pt-24">
+    <PageHead
+      level={1}
+      eyebrow="Timetable"
+      title="考试时间表"
+      lede="按考局 / 等级 / 科目筛选，勾选自己的场次，一键导出个人 Excel。"
+    />
+
+    <div class="flex flex-wrap items-center gap-x-8 gap-y-3 mb-10">
+      <span class="text-body muted">
+        数据来源：英国文化教育协会各考局《报名指南》PDF，自动解析
+      </span>
+      <span class="text-body faint">更新 {updatedAt || '—'} · 共 {exams.length} 场</span>
+    </div>
+
+    {
+      staleBoards.length > 0 && (
+        <div class="glass glass--soft mb-8" role="status">
+          <ul class="grid gap-2 list-none p-0 m-0 text-body">
+            {staleBoards.map(([board]) => (
+              <li style="color:var(--color-champagne)">
+                ⚠️ {boardName[board] ?? board} 数据更新失败（网络原因），当前显示上次同步结果。
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+    }
+
+    <ExamTimetable exams={exams} meta={meta} />
+
+    {
+      sources.length > 0 && (
+        <div class="mt-16">
+          <h2 class="eyebrow mb-6">原始来源</h2>
+          <ul class="grid gap-3 list-none p-0 sm:grid-cols-3">
+            {sources.map(([board, src]) => (
+              <li class="glass glass--soft">
+                <div class="text-body-lg">{boardName[board] ?? board}</div>
+                <a
+                  class="nav__link text-body mt-2 inline-block"
+                  href={src.pdf}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  报名指南 PDF →
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+    }
+  </section>
 </BaseLayout>

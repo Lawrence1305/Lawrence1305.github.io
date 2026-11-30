@@ -1,0 +1,59 @@
+---
+interface Props {
+  title: string;
+  description: string;
+  techStack?: string[];
+  demoUrl?: string;
+  repoUrl?: string;
+  heroImage?: string;
+  href?: string;
+  date?: string;
+}
+
+const { title, description, techStack = [], demoUrl, repoUrl, heroImage, href, date } = Astro.props;
+---
+
+<article class="glass glass--soft glass--interactive flex flex-col gap-4">
+  {
+    heroImage && (
+      <img
+        src={heroImage}
+        alt={title}
+        class="w-full h-44 object-cover"
+        style="border-radius:16px;border:1px solid rgba(255,255,255,.12)"
+        loading="lazy"
+        decoding="async"
+      />
+    )
+  }
+  <div class="flex flex-col gap-2">
+    {date && <span class="eyebrow">{date}</span>}
+    <h3 class="text-subheading font-medium">
+      {href ? <a href={href}>{title}</a> : title}
+    </h3>
+    <p class="text-body-lg" style="color:rgba(255,255,255,.74)">{description}</p>
+  </div>
+
+  {
+    techStack.length > 0 && (
+      <ul class="flex flex-wrap gap-2 list-none p-0 m-0">
+        {techStack.map((tech) => (
+          <li class="pill">{tech}</li>
+        ))}
+      </ul>
+    )
+  }
+
+  {
+    (demoUrl || repoUrl) && (
+      <div class="flex flex-wrap gap-3 pt-1">
+        {demoUrl && (
+          <a href={demoUrl} target="_blank" rel="noopener" class="btn-glass btn-sm">在线体验</a>
+        )}
+        {repoUrl && (
+          <a href={repoUrl} target="_blank" rel="noopener" class="btn-glass btn-sm">源代码</a>
+        )}
+      </div>
+    )
+  }
+</article>

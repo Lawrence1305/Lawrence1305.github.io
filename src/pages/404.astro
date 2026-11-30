@@ -1,11 +1,15 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
+import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout title="页面未找到 — Lawrence">
-  <div class="text-center py-20">
-    <h1 class="text-6xl font-bold text-primary">404</h1>
-    <p class="text-xl mt-4">页面未找到</p>
-    <a href="/" class="btn btn-primary mt-8">返回首页</a>
-  </div>
+<BaseLayout title="页面未找到 — Lawrence" bare>
+  <section class="min-h-[70vh] flex flex-col items-center justify-center text-center gap-8 py-24">
+    <span class="eyebrow">Error 404</span>
+    <h1 class="display">这条光线<span style="color:var(--color-champagne)">没有折射点</span></h1>
+    <p class="lede max-w-md">页面不存在，或者已经被移动。可以从首页重新开始。</p>
+    <div class="flex flex-wrap gap-4 justify-center">
+      <a href="/" class="btn-cta">返回首页</a>
+      <a href="/contact" class="btn-glass">联系我</a>
+    </div>
+  </section>
 </BaseLayout>

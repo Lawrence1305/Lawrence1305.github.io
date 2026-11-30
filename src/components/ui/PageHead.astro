@@ -1,0 +1,17 @@
+---
+interface Props {
+  eyebrow?: string;
+  title: string;
+  lede?: string;
+  level?: 1 | 2;
+}
+
+const { eyebrow, title, lede, level = 2 } = Astro.props;
+const Tag = level === 1 ? 'h1' : 'h2';
+---
+
+<div class="section-head">
+  {eyebrow && <span class="eyebrow">{eyebrow}</span>}
+  <Tag class={level === 1 ? 'display' : 'heading'}>{title}</Tag>
+  {lede && <p class="lede max-w-2xl">{lede}</p>}
+</div>
