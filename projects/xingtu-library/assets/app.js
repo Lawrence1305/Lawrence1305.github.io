@@ -142,6 +142,27 @@
   }
   const loading = () => { renderNav(''); app.innerHTML = '<div class="glass page loading">载入中…</div>'; };
   const failbox = (e) => { app.innerHTML = `<div class="glass page"><h1 class="pg">载入失败</h1><div class="sub"><code>${esc(e && e.message)}</code></div></div>`; };
+  /**
+   * 仓库副本不含复刻数据：data/ 由 tools/build.mjs 从本地抓取缓存生成，不入库。
+   * 纯代码部署（如 GitHub Pages）读不到清单时，给出明确说明而不是技术报错。
+   */
+  function noData() {
+    renderNav('');
+    app.innerHTML = `<section class="glass page">
+      <h1 class="pg">星图资料库 · 此副本未包含数据</h1>
+      <div class="sub">你访问的是仓库里的应用代码副本。复刻内容（讲义、题库、答案、宝典）
+        由 <code>tools/build.mjs</code> 从本地抓取缓存生成，不进入 Git，因此这份副本没有数据层。</div>
+      <h2>怎么看完整内容</h2>
+      <table class="list"><tbody>
+        <tr><td>线上完整版</td><td><a href="https://ylawrence.top/projects/xingtu-library/">ylawrence.top/projects/xingtu-library/</a></td></tr>
+        <tr><td>本地构建</td><td>先跑 <code>.scrape/xt/</code> 下的抓取脚本，再 <code>node tools/build.mjs</code>，然后直接打开 <code>index.html</code></td></tr>
+        <tr><td>离线全量备份</td><td><code>node tools/make-offline.mjs</code>（含题图、宝典页与 PDF）</td></tr>
+      </tbody></table>
+      <h2>这份副本里仍然可用的部分</h2>
+      <p class="note">界面、路由、样式、出题器运行逻辑与 <code>tools/</code> 下的构建与验收脚本都在仓库里；
+      题库与讲义的文本全部在生成的 <code>data/</code> 目录中。</p>
+    </section>`;
+  }
 
   /* ============================================================ 总览 */
   async function vOverview() {
@@ -964,6 +985,7 @@
   async function route() {
     if (!PROBED) {
       await probeMirror(); PROBED = true;
+      try { await data('manifest'); } catch (e) { return noData(); }
       if (MIRROR) {
         const b = $('.brand');
         if (b) b.insertAdjacentHTML('beforeend', ' <span class="badge-off">离线镜像</span>');
