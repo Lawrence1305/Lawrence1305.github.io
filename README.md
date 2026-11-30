@@ -84,7 +84,7 @@ npm run sync        # 仅同步数据，不提交
 npm run sync:push   # 同步数据，有变化则提交并推送（Windows 一键脚本）
 ```
 
-> `npm run sync:push` 依赖一个可推送的 git 远端。自建 Gitea 服务已于 2026-11-29 下线，推送前需要先把 `origin` 指向新的远端（见下）。
+> `npm run sync:push` 依赖一个可推送的 git 远端；当前 `origin` 已是 GitHub（见「部署」）。日常同步其实由 GitHub Actions 的 `sync-exams.yml` 每天跑，本地这条命令用于手动补一次。
 
 同步依赖 Python 3，以及 `scripts/requirements.txt` 中的 `pdfplumber`、`requests`、`openpyxl`。
 
@@ -102,7 +102,7 @@ python -m pytest tests/ -v
 - **体积提示**：`xingtu-library` 含离线题库、讲义与题图镜像，`dist/` 约 200 MB；只想发主站可以先 `npm run astro -- build` 再按需 `node scripts/copy-projects.mjs --only <name>`
 - **线上托管**：阿里云 ECS（`cn-shenzhen`）上的 Caddy 容器，把 `/mnt/website/Lawrence1305.github.io/dist` 以只读方式挂到容器内 `/srv/website` 对外提供 <https://ylawrence.top>
 - **发布方式**：把新的 `dist/` 覆盖到服务器上述目录即可（无需重启容器）；服务器侧配置见 `/mnt/caddy/Caddyfile` 与 `/mnt/caddy/docker-compose.yml`
-- **远程仓库**：原自建 Gitea（`git.ylawrence.top`）已随该服务一并卸载，当前 `origin` 仍指向已失效地址，需要重新指向 GitHub 或其它远端
+- **远程仓库**：`origin` 指向 <https://github.com/Lawrence1305/Lawrence1305.github.io>（原自建 Gitea 已于 2026-11-29 下线并从远端移除）。考试数据的每日同步与 GitHub Pages 部署由 `.github/workflows/` 的两个 workflow 承担，本地 `npm run sync:push` 只在需要手动补跑时使用
 
 ## 代码规范
 
