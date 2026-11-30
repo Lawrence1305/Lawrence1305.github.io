@@ -103,11 +103,9 @@ python -m pytest tests/ -v
 - **线上托管**：阿里云 ECS（`cn-shenzhen`）上的 Caddy 容器，把 `/mnt/website/Lawrence1305.github.io/dist` 以只读方式挂到容器内 `/srv/website` 对外提供 <https://ylawrence.top>
 - **发布方式**：把新的 `dist/` 覆盖到服务器上述目录即可（无需重启容器）；服务器侧配置见 `/mnt/caddy/Caddyfile` 与 `/mnt/caddy/docker-compose.yml`
 - **远程仓库**：`origin` 指向 <https://github.com/Lawrence1305/Lawrence1305.github.io>（原自建 Gitea 已于 2026-11-29 下线并从远端移除）
-- **考试数据同步**：跑在**深圳 ECS 上**（`/usr/local/bin/exam-sync-cron.sh`，每周一 08:00，源码见 `scripts/server-sync.sh`），而不是 GitHub Actions —— 英国文化协会的报名页与 PDF 从中国网络可正常抓取，但 GitHub hosted runner 自 2026-08-05 起一直取不到，而旧脚本失败后仍 `exit 0`，导致连续 117 天静默使用过期数据。新脚本在任何考局回退缓存时**以非 0 退出**，并就地重建部署 dist
+- **考试数据同步**：跑在**深圳 ECS 上**（`/usr/local/bin/exam-sync-cron.sh`，**每天 08:00**，源码见 `scripts/server-sync.sh`），而不是 GitHub Actions —— 英国文化协会的报名页与 PDF 从中国网络可正常抓取，但 GitHub hosted runner 自 2026-08-05 起一直取不到，而旧脚本失败后仍 `exit 0`，导致连续 117 天静默使用过期数据。新脚本在任何考局回退缓存时**以非 0 退出**；只有行数据或考季真的变了才提交（避免历史上那种只改 `generatedAt` 的空提交），然后构建并**就地**部署 dist
 - **GitHub Actions**：只保留 `deploy.yml`（push 到 main 时构建并发布 Pages）。ECS 推送数据后会触发它，两端内容一致
-- **首次启用推送**：在服务器上放一个仅对该仓库有写权限的 fine-grained PAT，
-  `echo -n '<PAT>' > /root/.github-sync-token && chmod 600 /root/.github-sync-token`；
-  缺该文件时脚本仍会同步、构建、部署本地站点，但会明确告警且不推送（退出码 2）
+- **凭据**：服务器推送用的 PAT 放在 `/root/.github-sync-token`（600，root 属主），脚本运行时读取、不写进任何 remote URL 或提交；输出统一脱敏。建议改用**仅对该仓库 contents:write 的 fine-grained token**，并定期轮换
 
 ## 代码规范
 

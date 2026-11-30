@@ -11,8 +11,8 @@
 #   1) 把只对 Lawrence1305.github.io 有 contents:write 权限的 fine-grained PAT 写入
 #        echo -n '<PAT>' > /root/.github-sync-token && chmod 600 /root/.github-sync-token
 #   2) python3 -m venv /opt/exam-sync/.venv && /opt/exam-sync/.venv/bin/pip install -r scripts/requirements.txt
-#   3) 安装本脚本到 /usr/local/bin/exam-sync-cron.sh，crontab 添加（每周一 08:00）：
-#        0 8 * * 1 /usr/local/bin/exam-sync-cron.sh >> /var/log/exam-sync.log 2>&1
+#   3) 安装本脚本到 /usr/local/bin/exam-sync-cron.sh，crontab 添加（每天 08:00）：
+#        0 8 * * * /usr/local/bin/exam-sync-cron.sh >> /var/log/exam-sync.log 2>&1
 #
 # 安全约束（踩过的坑，勿改）：
 #   - Caddy 以 bind-mount 挂载 DIST_DIR，**只能就地覆盖，绝不能删除该目录**：
@@ -44,7 +44,10 @@ if [ ! -d "$REPO/.git" ]; then
   git clone --branch "$BRANCH" "$REMOTE" "$REPO" >/dev/null 2>&1 || fail "clone failed"
 fi
 cd "$REPO" || fail "cd $REPO"
-git fetch origin "$BRANCH" 2>&1 | tail -1 || fail "fetch failed"
+git fetch origin "$BRANCH" > /tmp/exam-sync-fetch.out 2>&1
+FETCH_RC=$?
+tail -1 /tmp/exam-sync-fetch.out
+[ "$FETCH_RC" -eq 0 ] || fail "git fetch failed (rc=$FETCH_RC)"
 git reset --hard "origin/$BRANCH" >/dev/null || fail "reset failed"
 echo "repo at $(git rev-parse --short HEAD)"
 
@@ -78,21 +81,48 @@ fi
 
 # ---------------------------------------------------------------- 3. 提交并推送
 git checkout -- package-lock.json 2>/dev/null || true
-git add src/data/exams.json src/data/meta.json
-if git diff --cached --quiet; then
-  echo "no data changes"
+# sync_exams.py 每次都重写 generatedAt，直接 diff 永远不为空 —— 这正是历史上一堆
+# "1 file changed, 1 insertion" 空提交、以及每次都要重建 Pages 的来源。
+# 只有当行数据或考季真的变了才提交推送（所以判断在 git add 之前做）。
+CHANGED=$("$VENV_PY" - <<'PY'
+import json, subprocess
+def committed(path):
+    r = subprocess.run(["git", "show", f"HEAD:{path}"], capture_output=True)
+    return json.loads(r.stdout.decode("utf-8")) if r.returncode == 0 else None
+rows_now = json.load(open("src/data/exams.json", encoding="utf-8"))
+meta_now = json.load(open("src/data/meta.json", encoding="utf-8"))
+rows_old = committed("src/data/exams.json")
+meta_old = committed("src/data/meta.json")
+if rows_old is None or meta_old is None:
+    print("yes"); raise SystemExit
+stripped = lambda m: {k: v for k, v in m.items() if k != "generatedAt"}
+print("no" if rows_now == rows_old and stripped(meta_now) == stripped(meta_old) else "yes")
+PY
+)
+echo "substantive_data_change=$CHANGED"
+if [ "$CHANGED" != "yes" ]; then
+  git checkout -- src/data/exams.json src/data/meta.json 2>/dev/null || true
+  echo "no substantive data changes, skip commit and push"
 else
+  git add src/data/exams.json src/data/meta.json
   git -c user.name="exam-sync-cron" -c user.email="bot@ylawrence.top" \
       commit -m "chore: update exam timetable data" >/dev/null || fail "commit failed"
   if [ -s "$TOKEN_FILE" ]; then
     TOKEN=$(tr -d '\r\n' < "$TOKEN_FILE")
     HOST=${REMOTE#*://}
     PUSH_URL="${REMOTE%%://*}://x-access-token:${TOKEN}@${HOST}"
-    if git push "$PUSH_URL" "HEAD:$BRANCH" 2>&1 | tail -2; then
+    # 注意: 管道后取到的是 tail 的退出码，会把失败当成功；必须先接住输出再判 rc
+    PUSH_OUT=$(git push "$PUSH_URL" "HEAD:$BRANCH" 2>&1); PUSH_RC=$?
+    # 日志是明文落盘的，任何含凭据的 URL/token 先打码
+    PUSH_OUT=$(printf '%s' "$PUSH_OUT" | sed -E 's#(://[^/@[:space:]]*:)[^@/[:space:]]*@#\1***@#g; s#gh[pus]_[A-Za-z0-9]{20,}#***TOKEN***#g')
+    printf '%s\n' "$PUSH_OUT" | tail -3
+    if [ "$PUSH_RC" -eq 0 ]; then
       echo "pushed to GitHub (Pages deploy will rebuild)"
     else
-      echo "WARN: push failed" >&2
+      echo "WARN: push failed (rc=$PUSH_RC)" >&2
+      NO_PUSH=1
     fi
+    unset TOKEN PUSH_URL PUSH_OUT
   else
     echo "WARN: $TOKEN_FILE missing — data committed locally but NOT pushed" >&2
     NO_PUSH=1
