@@ -1,108 +1,176 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
-import SubjectCard from "../components/SubjectCard.astro";
-import HorizontalCard from "../components/HorizontalCard.astro";
-import { getCollection } from "astro:content";
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHead from '../components/ui/PageHead.astro';
+import StatTile from '../components/ui/StatTile.astro';
+import IconCheck from '../components/ui/IconCheck.astro';
+import SubjectCard from '../components/cards/SubjectCard.astro';
+import PostRow from '../components/cards/PostRow.astro';
+import { getPublishedPosts, getProjects } from '../lib/content';
+import { SUBJECTS, HIGHLIGHTS, HERO_POINTS, CURRICULA } from '../config/site';
+import { formatDateTime } from '../lib/format';
+import examsRaw from '../data/exams.json';
+import metaRaw from '../data/meta.json';
 
-const featuredProjects = (await getCollection("projects")).filter((p) => p.data.featured);
+const exams = examsRaw as Array<{ board: string; subject: string; date: string }>;
+const meta = metaRaw as { generatedAt?: string; season?: Record<string, string> };
 
-const posts = (await getCollection("blog")).sort(
-  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
-);
+const examCount = exams.length;
+const boardCount = new Set(exams.map((e) => e.board)).size;
+const subjectCount = new Set(exams.map((e) => e.subject)).size;
+const seasons = Object.entries(meta.season ?? {});
+const updated = meta.generatedAt ? formatDateTime(meta.generatedAt) : '';
+
+const projects = await getProjects({ featuredOnly: true });
+const posts = await getPublishedPosts();
 const latestPosts = posts.slice(0, 3);
-
-const subjectCards = [
-  { title: "AP 物理", description: "专注AP Physics 1, 2和C (Mechanics, E&M)课程辅导，帮助学生掌握物理核心概念和解题技巧。", formula: "F = ma" },
-  { title: "AP 数学", description: "提供AP Calculus AB/BC和AP Statistics专业指导，通过系统化方法提高学生的数学思维。", formula: "∫f(x)dx" },
-  { title: "A-Level 物理", description: "全面覆盖A-Level物理课程，着重培养学生的实验技能和理论应用能力。", formula: "E = hf" },
-  { title: "A-Level 数学", description: "针对A-Level数学和Further Mathematics提供深入辅导，为学生未来的学术发展打下坚实基础。", formula: "eiπ + 1 = 0" },
-];
 ---
 
 <BaseLayout>
-  <!-- Hero -->
-  <div class="pb-12 mt-5">
-    <div class="text-5xl font-bold leading-tight">
-      AP与A-Level<br />数学物理专业辅导
-    </div>
-    <div class="text-xl py-3 text-base-content/70">
-      帮助学生掌握核心概念，提升解题能力，成功应对国际考试挑战
-    </div>
-    <div class="py-2 text-lg">
-      也热衷于用代码构建教育工具，让教学更加高效。
-    </div>
-    <div class="mt-8 flex gap-4">
-      <a class="btn btn-primary" href="/contact">预约咨询</a>
-      <a class="btn btn-outline" href="/projects">查看项目</a>
-    </div>
-  </div>
+  <!-- ============ Hero ============ -->
+  <section class="pt-20 md:pt-28 pb-8 grid gap-16 lg:grid-cols-12 lg:items-center">
+    <div class="lg:col-span-7 flex flex-col gap-8">
+      <span class="eyebrow">AP · A-Level · IGCSE · 数学与物理</span>
 
-  <!-- Subject Cards -->
-  <div class="mt-16">
-    <h2 class="text-3xl font-bold mb-6">我的专业领域</h2>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-      {subjectCards.map((card) => (
-        <SubjectCard title={card.title} description={card.description} formula={card.formula} />
-      ))}
-    </div>
-  </div>
+      <h1 class="display">
+        把抽象的数理<br />
+        讲成<span style="color:var(--color-champagne)">看得懂的光</span>
+      </h1>
 
-  <!-- Why Choose Me -->
-  <div class="mt-16">
-    <h2 class="text-3xl font-bold mb-6">为什么选择我的辅导</h2>
-    <div class="bg-base-200 rounded-lg p-6 space-y-3">
-      <p class="flex items-start gap-2"><span class="text-primary font-bold">✓</span> 多年国际考试辅导经验，熟悉AP和A-Level考试要求和评分标准</p>
-      <p class="flex items-start gap-2"><span class="text-primary font-bold">✓</span> 个性化教学方案，根据学生的学习风格和需求调整教学策略</p>
-      <p class="flex items-start gap-2"><span class="text-primary font-bold">✓</span> 强调概念理解与应用，而非单纯的题海战术</p>
-      <p class="flex items-start gap-2"><span class="text-primary font-bold">✓</span> 提供详细的学习资料和练习题，帮助学生巩固所学知识</p>
-    </div>
-  </div>
+      <p class="lede max-w-xl">
+        AP 与 A-Level 数学、物理专业辅导；同时用代码把备课、报考、工具链重做一遍，
+        让教学更高效，也让学生真正理解概念而不是背题型。
+      </p>
 
-  <!-- Featured Projects -->
+      <ul class="flex flex-wrap gap-2 list-none p-0 m-0">
+        {HERO_POINTS.map((point) => (
+          <li class="pill">{point}</li>
+        ))}
+      </ul>
+
+      <div class="flex flex-wrap items-center gap-4 pt-2">
+        <a class="btn-cta" href="/contact">预约咨询</a>
+        <a class="btn-glass" href="/projects">查看教学工具</a>
+      </div>
+    </div>
+
+    <!-- 数据卡：真实来自 src/data 的考局时间表 -->
+    <aside class="lg:col-span-5 glass glass--panel">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <div class="eyebrow">Exam Timetable Data</div>
+          <div class="subheading mt-2">三大考局 · 实时收录</div>
+        </div>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="muted" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="17" rx="3" /><path d="M8 2v4M16 2v4M3 10h18" stroke-linecap="round" />
+        </svg>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3 mt-8">
+        <StatTile label="场次" value={examCount} accent />
+        <StatTile label="考局" value={boardCount} />
+        <StatTile label="科目" value={subjectCount} />
+      </div>
+
+      <hr class="divider-glass my-8" />
+
+      <ul class="grid gap-3 list-none p-0 m-0">
+        {
+          seasons.map(([board, season]) => (
+            <li class="flex items-baseline justify-between gap-4">
+              <span class="text-body muted">{season}</span>
+              <span class="eyebrow shrink-0">{board}</span>
+            </li>
+          ))
+        }
+      </ul>
+
+      <div class="mt-8 flex items-center justify-between gap-4">
+        <span class="text-body faint">数据更新 {updated || '—'}</span>
+        <a href="/exams" class="nav__link text-body">打开时间表 →</a>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ============ 专业领域 ============ -->
+  <section class="section">
+    <PageHead eyebrow="Subjects" title="我的专业领域" lede="四门主线课程，覆盖美系 AP 与英系 A-Level 的完整考局体系。" />
+    <div class="grid gap-6 md:grid-cols-2">
+      {SUBJECTS.map((subject) => <SubjectCard {...subject} />)}
+    </div>
+  </section>
+
+  <!-- ============ 为什么选择我 ============ -->
+  <section class="section section--tight">
+    <div class="grid gap-12 lg:grid-cols-12 lg:items-center">
+      <div class="lg:col-span-5">
+        <PageHead eyebrow="Method" title="为什么选择我的辅导" />
+        <ul class="flex flex-wrap gap-2 list-none p-0">
+          {CURRICULA.map((c) => (
+            <li class="pill">{c}</li>
+          ))}
+        </ul>
+      </div>
+      <div class="lg:col-span-7 glass">
+        <ul class="list-check">
+          {HIGHLIGHTS.map((item) => (
+            <li>
+              <IconCheck />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 精选项目 ============ -->
   {
-    featuredProjects.length > 0 && (
-      <div class="mt-16">
-        <h2 class="text-3xl font-bold mb-6">精选项目</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {featuredProjects.map((project) => (
-            <a href="/projects" class="card bg-base-200 hover:bg-base-300 transition-colors">
-              <div class="card-body">
-                <h3 class="card-title text-lg">{project.data.title}</h3>
-                <p class="text-base-content/70 text-sm">{project.data.description}</p>
-                {project.data.techStack && (
-                  <div class="flex gap-1 flex-wrap mt-2">
-                    {project.data.techStack.slice(0, 3).map((tech) => (
-                      <span class="badge badge-outline badge-xs">{tech}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
+    projects.length > 0 && (
+      <section class="section section--tight">
+        <PageHead eyebrow="Tools" title="精选项目" lede="把重复的教研工作做成工具，已在实际教学中使用。" />
+        <div class="grid gap-6 md:grid-cols-3">
+          {projects.map((project) => (
+            <a
+              href={`/project/${project.slug}/`}
+              class="glass glass--soft glass--interactive flex flex-col gap-3"
+            >
+              <h3 class="text-subheading font-medium">{project.data.title}</h3>
+              <p class="text-body" style="color:rgba(255,255,255,.72)">{project.data.description}</p>
+              {project.data.techStack && (
+                <ul class="mt-auto pt-2 flex flex-wrap gap-2 list-none p-0 m-0">
+                  {project.data.techStack.slice(0, 3).map((tech) => (
+                    <li class="pill">{tech}</li>
+                  ))}
+                </ul>
+              )}
             </a>
           ))}
         </div>
-      </div>
+      </section>
     )
   }
 
-  <!-- Latest Blog Posts -->
+  <!-- ============ 最新博客 ============ -->
   {
     latestPosts.length > 0 && (
-      <div class="mt-16">
-        <h2 class="text-3xl font-bold mb-6">最新博客</h2>
-        {latestPosts.map((post) => (
-          <>
-            <HorizontalCard
+      <section class="section section--tight">
+        <PageHead eyebrow="Writing" title="最新博客" lede="教学心得、备考技巧与技术笔记。" />
+        <div class="grid gap-4">
+          {latestPosts.map((post) => (
+            <PostRow
               title={post.data.title}
-              img={post.data.heroImage}
-              desc={post.data.description}
-              url={"/blog/" + post.slug}
-              target="_self"
+              description={post.data.description}
+              pubDate={post.data.pubDate}
               badge={post.data.badge}
+              tags={post.data.tags}
+              url={`/blog/${post.slug}`}
             />
-            <div class="divider my-0" />
-          </>
-        ))}
-      </div>
+          ))}
+        </div>
+        <div class="mt-10">
+          <a href="/blog" class="btn-glass btn-sm">全部文章</a>
+        </div>
+      </section>
     )
   }
 </BaseLayout>

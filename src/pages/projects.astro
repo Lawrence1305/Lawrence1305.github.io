@@ -1,44 +1,57 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
-import { getCollection } from "astro:content";
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHead from '../components/ui/PageHead.astro';
+import ProjectCard from '../components/cards/ProjectCard.astro';
+import { getProjects } from '../lib/content';
+import { SITE } from '../config/site';
+import { formatDate } from '../lib/format';
 
-const allProjects = (await getCollection("projects")).sort(
-  (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
-);
+const allProjects = await getProjects();
 ---
 
-<BaseLayout title="项目 — Lawrence" description="Lawrence的技术项目。">
-  <h1 class="text-3xl font-bold mb-2">项目</h1>
-  <p class="text-base-content/70 mb-8">教学工具与开发项目</p>
+<BaseLayout title={`项目 — ${SITE.author}`} description="Lawrence 的教学工具与开发项目。">
+  <section class="pt-20 md:pt-24">
+    <PageHead
+      level={1}
+      eyebrow="Projects"
+      title="教学工具与开发项目"
+      lede="都是自己在课上用完之后，再抽成可以给别人用的工具。"
+    />
 
-  {allProjects.length === 0 && <p class="text-center py-12 text-base-content/50">还没有项目。</p>}
-
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-    {allProjects.map((project) => (
-      <div class="card bg-base-200 shadow-md">
-        {project.data.heroImage && (
-          <img src={project.data.heroImage} alt={project.data.title} class="w-full h-48 object-cover rounded-t-lg" />
-        )}
-        <div class="card-body">
-          <h2 class="card-title">{project.data.title}</h2>
-          <p class="text-base-content/70">{project.data.description}</p>
-          {project.data.techStack && (
-            <div class="flex gap-2 flex-wrap mt-2">
-              {project.data.techStack.map((tech) => (
-                <span class="badge badge-outline">{tech}</span>
-              ))}
-            </div>
-          )}
-          <div class="card-actions mt-4">
-            {project.data.demoUrl && (
-              <a href={project.data.demoUrl} target="_blank" class="btn btn-primary btn-sm">在线体验</a>
-            )}
-            {project.data.repoUrl && (
-              <a href={project.data.repoUrl} target="_blank" class="btn btn-outline btn-sm">源代码</a>
-            )}
-          </div>
+    {
+      allProjects.length === 0 && (
+        <div class="glass text-center py-20">
+          <p class="muted">还没有公开的项目。</p>
+          <a href="/contact" class="btn-glass btn-sm mt-6">联系我</a>
         </div>
+      )
+    }
+
+    <div class="grid gap-6 md:grid-cols-2">
+      {
+        allProjects.map((project) => (
+          <ProjectCard
+            title={project.data.title}
+            description={project.data.description}
+            techStack={project.data.techStack}
+            demoUrl={project.data.demoUrl}
+            repoUrl={project.data.repoUrl}
+            heroImage={project.data.heroImage}
+            href={`/project/${project.slug}/`}
+            date={formatDate(project.data.date, 'YYYY.MM.DD')}
+          />
+        ))
+      }
+    </div>
+
+    <div class="glass mt-16 flex flex-col sm:flex-row sm:items-center gap-6 justify-between">
+      <div>
+        <div class="subheading">想要一个属于自己课堂的工具？</div>
+        <p class="text-body-lg mt-2" style="color:rgba(255,255,255,.74)">
+          告诉我你的重复劳动是什么，我看看能不能也做成工具。
+        </p>
       </div>
-    ))}
-  </div>
+      <a href="/contact" class="btn-cta shrink-0">聊聊需求</a>
+    </div>
+  </section>
 </BaseLayout>

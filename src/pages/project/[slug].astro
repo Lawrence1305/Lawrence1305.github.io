@@ -1,0 +1,169 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import StatTile from '../../components/ui/StatTile.astro';
+import { getProjects } from '../../lib/content';
+import { formatDate } from '../../lib/format';
+import { SITE } from '../../config/site';
+
+export async function getStaticPaths() {
+  const projects = await getProjects();
+  return projects.map((project) => ({ params: { slug: project.slug }, props: { project } }));
+}
+
+const { project } = Astro.props;
+const { title, description, techStack = [], demoUrl, repoUrl, heroImage, date, metrics = [], gallery = [] } =
+  project.data;
+const { Content } = await project.render();
+
+/** 界面截图全部列出：网格自适应，一屏放不下由页面自然滚动承接 */
+const shots = gallery;
+---
+
+<BaseLayout title={`${title} — ${SITE.author}`} description={description} ogType="article" narrow>
+  <article class="pt-16 pb-8">
+    <header class="mb-8">
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="eyebrow">Project · {formatDate(date, 'YYYY.MM.DD')}</span>
+      </div>
+      <h1 class="display mt-4">{title}</h1>
+      <p class="lede mt-5 max-w-2xl">{description}</p>
+
+      {
+        techStack.length > 0 && (
+          <ul class="mt-6 flex flex-wrap gap-2 list-none p-0">
+            {techStack.map((tech) => (
+              <li class="pill">{tech}</li>
+            ))}
+          </ul>
+        )
+      }
+    </header>
+
+    {heroImage && (
+      <figure class="shot-hero">
+        <img src={heroImage} alt={`${title} 界面`} width="1280" height="720" decoding="async" />
+      </figure>
+    )}
+
+    {
+      metrics.length > 0 && (
+        <div class="glass stats mt-10">
+          {metrics.map((m) => (
+            <StatTile label={m.label} value={m.value} note={m.note} accent={!!m.accent} />
+          ))}
+        </div>
+      )
+    }
+
+    <div class="mt-10 flex flex-wrap items-center gap-3">
+      {demoUrl && <a href={demoUrl} class="btn-cta">打开工具</a>}
+      {repoUrl && <a href={repoUrl} rel="noopener" class="btn-glass btn-sm">源代码</a>}
+    </div>
+
+    {
+      shots.length > 0 && (
+        <section class="mt-14">
+          <h2 class="subheading">界面</h2>
+          <p class="text-body mt-2 max-w-2xl" style="color:rgba(255,255,255,.72)">
+            以下均为实际运行截图（1440×900，取自部署版本身）。
+          </p>
+          <div class="shots mt-6">
+            {shots.map((s, i) => (
+              <figure class="shot">
+                <img
+                  src={s.src}
+                  alt={s.alt || `${title} · ${s.caption}`}
+                  loading="lazy"
+                  decoding="async"
+                  width="1280"
+                  height="800"
+                />
+                <figcaption>
+                  <span class="shot__no">{String(i + 1).padStart(2, '0')}</span>
+                  {s.caption}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    <div class="glass glass--panel px-6 py-8 md:px-12 md:py-14 mt-14">
+      <div class="prose-night">
+        <Content />
+      </div>
+    </div>
+
+    <footer class="mt-12 flex flex-wrap items-center justify-between gap-4">
+      <a href="/projects" class="btn-glass btn-sm">← 返回项目列表</a>
+      <a href="/contact" class="nav__link">想要一个类似的工具？联系我</a>
+    </footer>
+  </article>
+</BaseLayout>
+
+<style>
+  .shot-hero {
+    margin: 0;
+    overflow: hidden;
+    border-radius: var(--radius-cards);
+    border: 1px solid var(--color-glass-border);
+    box-shadow:
+      0 28px 64px -28px rgba(3, 6, 12, 0.8),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  .shot-hero img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1px;
+    padding: 4px;
+  }
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 18px;
+  }
+  .shot {
+    margin: 0;
+  }
+  .shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-cards);
+    border: 1px solid var(--color-glass-border);
+    transition: transform var(--duration-glass) var(--ease-glass),
+      border-color var(--duration-glass) var(--ease-glass);
+  }
+  .shot:hover img {
+    transform: translateY(-4px);
+    border-color: var(--color-glass-border-strong);
+  }
+  .shot figcaption {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    margin-top: 10px;
+    font-size: var(--text-label);
+    line-height: var(--leading-label);
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .shot__no {
+    letter-spacing: 0.06em;
+    color: var(--color-moonlight);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shot img {
+      transition: none;
+    }
+    .shot:hover img {
+      transform: none;
+    }
+  }
+</style>

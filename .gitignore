@@ -35,6 +35,29 @@ pnpm-debug.log*
 # isolated worktrees
 .worktrees/
 
+# 视觉验收截图（headless Chrome 输出）
+.screenshots/
+
+# 站点复刻的抓取缓存（含登录会话 cookie，绝不入库）
+.scrape/
+
+# Harness / agent 在本机的运行时数据（ECS 实例锚点、备份归档）
+.dsh/
+.craft-anything/
+
+# 星图资料库：以下是 build.mjs 从抓取缓存生成的复刻内容，不入库
+# （部署产物 dist/ 已整体忽略；仓库只保留应用代码与构建脚本）
+projects/xingtu-library/data/
+projects/xingtu-library/q/
+projects/xingtu-library/books/
+projects/xingtu-library/drills/
+
+# 星图资料库的离线镜像备份（含全部题目图与宝典页，只留本地，不入库也不部署）
+offline/
+
+# 服务器备份归档（ECS 卸载前打包）
+.dsh/backup/
+
 # Scene Splitter runtime data
 projects/Scene_Splitter/backend/*.db
 projects/Scene_Splitter/backend/storage/
