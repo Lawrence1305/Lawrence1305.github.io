@@ -1,29 +1,25 @@
 {
-  "generatedAt": "2026-11-29T05:49:24+00:00",
+  "generatedAt": "2026-11-30T01:38:56+00:00",
   "season": {
     "cambridge": "October/November 2026 Series",
-    "oxfordaqa": "2026 May/June Series",
-    "pearson": "2026 October/November Session - IAL"
+    "oxfordaqa": "2027 Jan Series",
+    "pearson": "2027 JAN Session - IAL"
   },
   "sources": {
     "cambridge": {
       "page": "https://www.britishcouncil.cn/exams/school/Cambridge%20International",
-      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c_jian_qiao_guo_ji_kao_shi_ge_ren_kao_sheng_bao_ming_zhi_nan_octnov_2026_0.pdf"
+      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c_jian_qiao_guo_ji_kao_shi_ge_ren_kao_sheng_bao_ming_zhi_nan_octnov_2026.pdf"
     },
     "oxfordaqa": {
       "page": "https://www.britishcouncil.cn/exams/school/oxford-international-aqa-examinations",
-      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c_niu_jin_aqakao_shi_bao_ming_zhi_nan__0.pdf"
+      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/niu_jin_aqakao_shi_bao_ming_zhi_nan_.pdf"
     },
     "pearson": {
       "page": "https://www.britishcouncil.cn/exams/school/pearson",
-      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c-pei_sheng_ai_de_si_kao_shi_bao_ming_zhi_nan_-on2026.pdf",
+      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c-pei_sheng_ai_de_si_kao_shi_bao_ming_zhi_nan_-jan2027_1.pdf",
       "igcseTimetable": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/intgcse-nov-2026-final.xlsx",
-      "ialTimetable": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-International-Advanced-Levels/ial-october2026-final.xlsx"
+      "ialTimetable": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-International-Advanced-Levels/ial-october2027-final.xlsx"
     }
   },
-  "stale": {
-    "cambridge": true,
-    "oxfordaqa": true,
-    "pearson": true
-  }
+  "stale": {}
 }
