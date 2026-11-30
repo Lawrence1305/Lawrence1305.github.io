@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is Lawrence's personal portfolio and blog (AP/A-Level math and physics educator), built with Astro 5 and Tailwind CSS v3 on a custom **glassmorphism ("玻璃拟态") design system** — no UI kit. Deployed at https://ylawrence.top. The self-hosted Gitea that used to host the source was decommissioned on 2026-11-29, so pick a live git remote before pushing.
+This is Lawrence's personal portfolio and blog (AP/A-Level math and physics educator), built with Astro 5 and Tailwind CSS v3 on a custom **glassmorphism ("玻璃拟态") design system** — no UI kit. Deployed at https://ylawrence.top (ECS + Caddy) and https://lawrence1305.github.io (GitHub Pages); the source remote is <https://github.com/Lawrence1305/Lawrence1305.github.io> (the self-hosted Gitea was decommissioned on 2026-11-29). Exam-data sync runs on the ECS, not in Actions — see `scripts/server-sync.sh`.
 
 ## Project Structure & Module Organization
 

@@ -1,59 +1,165 @@
 #!/usr/bin/env bash
-# server-sync.sh — 在 Gitea 服务器上定时同步考试数据
+# server-sync.sh — 在阿里云 ECS（中国出口）上跑的考试数据同步 + 站点重建 + 部署
 #
-# 前置准备(在服务器上执行一次):
-#   1) echo -n '<Gitea token>' > /root/.gitea-sync-token && chmod 600 /root/.gitea-sync-token
-#   2) 确保 python3-venv 可用(Ubuntu: apt install -y python3-venv)
-#   3) crontab -e 添加定时任务(每天 08:00):
-#      0 8 * * * /opt/exam-sync/scripts/server-sync.sh >> /var/log/exam-sync.log 2>&1
-set -euo pipefail
+# 为什么在服务器上跑而不是在 GitHub Actions 上：
+#   britishcouncil.cn 的报名指南页与 PDF 从中国住宅网络、本机深圳 ECS、以及一个
+#   美国数据中心抓取服务都能正常取到，唯独 GitHub hosted runner 取不到
+#   （自 2026-08-05 起连续 117 天全部考局回退旧数据，而脚本仍然 exit 0，
+#    所以每次运行都显示 success，没人发现）。
+#
+# 首次准备（在服务器上执行一次）：
+#   1) 把只对 Lawrence1305.github.io 有 contents:write 权限的 fine-grained PAT 写入
+#        echo -n '<PAT>' > /root/.github-sync-token && chmod 600 /root/.github-sync-token
+#   2) python3 -m venv /opt/exam-sync/.venv && /opt/exam-sync/.venv/bin/pip install -r scripts/requirements.txt
+#   3) 安装本脚本到 /usr/local/bin/exam-sync-cron.sh，crontab 添加（每周一 08:00）：
+#        0 8 * * 1 /usr/local/bin/exam-sync-cron.sh >> /var/log/exam-sync.log 2>&1
+#
+# 安全约束（踩过的坑，勿改）：
+#   - Caddy 以 bind-mount 挂载 DIST_DIR，**只能就地覆盖，绝不能删除该目录**：
+#     目录 inode 一旦消失，容器仍指向已删除的 inode，必须重启容器才能恢复。
+#   - find 的 -delete 是「动作」，会先于其后的谓词执行；只在纯删除语句里用 -delete，
+#     绝不写成 `find $D -depth -delete -path ...`。
+#   - 复刻资料库的数据不在 git 里，部署时从 MIRROR_DIR 注入，缺了就明确告警而不是静默出个空壳。
 
-GITEA_HOST="${GITEA_HOST:-http://8.135.45.182:3000}"
-GITEA_OWNER="${GITEA_OWNER:-Lawrence}"
-GITEA_REPO="${GITEA_REPO:-Lawrence1305.github.io}"
-GITEA_TOKEN_FILE="${GITEA_TOKEN_FILE:-/root/.gitea-sync-token}"
-VENV_DIR="${EXAM_SYNC_VENV:-/opt/exam-sync/.venv}"
+set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if git -C "$SCRIPT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-  WORK_DIR="${EXAM_SYNC_DIR:-$SCRIPT_DIR}"
-else
-  WORK_DIR="${EXAM_SYNC_DIR:-/opt/exam-sync/repo}"
+REPO="${EXAM_SYNC_REPO:-/opt/exam-sync/repo}"
+REMOTE="${EXAM_SYNC_REMOTE:-https://github.com/Lawrence1305/Lawrence1305.github.io.git}"
+BRANCH="${EXAM_SYNC_BRANCH:-main}"
+TOKEN_FILE="${EXAM_SYNC_TOKEN_FILE:-/root/.github-sync-token}"
+VENV_PY="${EXAM_SYNC_VENV:-/opt/exam-sync/.venv/bin/python}"
+DIST_DIR="${EXAM_SYNC_DIST:-/mnt/website/Lawrence1305.github.io/dist}"
+# 资料库生成物（data/ books/ q/ drills/）的本地镜像，不进 git，部署时注入
+MIRROR_DIR="${EXAM_SYNC_XINGTU_MIRROR:-/mnt/website/xingtu-data}"
+STAGE_DIR="$REPO/dist"
+LOG_PREFIX() { date '+%Y-%m-%d %H:%M:%S %Z'; }
+
+echo "===== exam-sync $(LOG_PREFIX) ====="
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# ---------------------------------------------------------------- 1. 取代码
+if [ ! -d "$REPO/.git" ]; then
+  mkdir -p "$(dirname "$REPO")" || fail "cannot create $(dirname "$REPO")"
+  git clone --branch "$BRANCH" "$REMOTE" "$REPO" >/dev/null 2>&1 || fail "clone failed"
+fi
+cd "$REPO" || fail "cd $REPO"
+git fetch origin "$BRANCH" 2>&1 | tail -1 || fail "fetch failed"
+git reset --hard "origin/$BRANCH" >/dev/null || fail "reset failed"
+echo "repo at $(git rev-parse --short HEAD)"
+
+# ---------------------------------------------------------------- 2. 同步数据
+if [ ! -x "$VENV_PY" ]; then
+  echo "WARN: venv missing at $VENV_PY; creating it"
+  python3 -m venv "$(dirname "$VENV_PY")" || fail "venv create failed"
+  "$VENV_PY" -m pip install -q -r scripts/requirements.txt || fail "pip install failed"
+fi
+"$VENV_PY" scripts/sync_exams.py
+SYNC_RC=$?
+echo "sync rc=$SYNC_RC"
+[ "$SYNC_RC" -eq 0 ] || fail "sync_exams.py exited $SYNC_RC"
+
+# 关键：任何考局回退旧数据都必须让这次运行显式失败，不再静默 success
+STALE=$("$VENV_PY" - <<'PY'
+import json
+m = json.load(open("src/data/meta.json", encoding="utf-8"))
+print(",".join(k for k, v in m.get("stale", {}).items() if v))
+PY
+)
+ROWS=$("$VENV_PY" -c "import json;print(len(json.load(open('src/data/exams.json',encoding='utf-8'))))" 2>/dev/null || echo "?")
+LASTDATE=$("$VENV_PY" -c "import json;d=json.load(open('src/data/exams.json',encoding='utf-8'));print(max(r['date'] for r in d))" 2>/dev/null || echo "?")
+echo "rows=$ROWS last_date=$LASTDATE stale=${STALE:-none}"
+if [ -n "${STALE:-}" ]; then
+  echo "WARN: board(s) fell back to cached data: $STALE" >&2
+  # 不提交只有 generatedAt 变化的空提交，但让 cron 以非 0 退出，便于监控发现
+  git checkout -- src/data 2>/dev/null
+  fail "stale data: $STALE"
 fi
 
-if [ ! -s "$GITEA_TOKEN_FILE" ]; then
-  echo "error: token file $GITEA_TOKEN_FILE missing" >&2
-  exit 1
-fi
-GITEA_TOKEN="$(tr -d '\r\n' < "$GITEA_TOKEN_FILE")"
-GITEA_AUTH_URL="http://${GITEA_OWNER}:${GITEA_TOKEN}@${GITEA_HOST#http://}/${GITEA_OWNER}/${GITEA_REPO}.git"
-
-# 拉取最新代码
-mkdir -p "$(dirname "$WORK_DIR")"
-if [ ! -d "$WORK_DIR/.git" ]; then
-  git clone "$GITEA_AUTH_URL" "$WORK_DIR"
-else
-  git -C "$WORK_DIR" pull --ff-only origin main
-fi
-cd "$WORK_DIR"
-
-# Python 虚拟环境(首次自动创建)
-if [ ! -x "$VENV_DIR/bin/python" ]; then
-  python3 -m venv "$VENV_DIR"
-fi
-"$VENV_DIR/bin/pip" install -q -r scripts/requirements.txt
-
-# 同步(抓不到的考局会保留上次数据并在日志中告警)
-"$VENV_DIR/bin/python" scripts/sync_exams.py || echo "sync finished with warnings"
-
+# ---------------------------------------------------------------- 3. 提交并推送
+git checkout -- package-lock.json 2>/dev/null || true
 git add src/data/exams.json src/data/meta.json
 if git diff --cached --quiet; then
   echo "no data changes"
 else
-  git -c user.name="sync-bot" -c user.email="sync-bot@local" \
-      commit -m "chore: update exam timetable data"
-  git push "$GITEA_AUTH_URL" main
-  echo "pushed to Gitea"
+  git -c user.name="exam-sync-cron" -c user.email="bot@ylawrence.top" \
+      commit -m "chore: update exam timetable data" >/dev/null || fail "commit failed"
+  if [ -s "$TOKEN_FILE" ]; then
+    TOKEN=$(tr -d '\r\n' < "$TOKEN_FILE")
+    HOST=${REMOTE#*://}
+    PUSH_URL="${REMOTE%%://*}://x-access-token:${TOKEN}@${HOST}"
+    if git push "$PUSH_URL" "HEAD:$BRANCH" 2>&1 | tail -2; then
+      echo "pushed to GitHub (Pages deploy will rebuild)"
+    else
+      echo "WARN: push failed" >&2
+    fi
+  else
+    echo "WARN: $TOKEN_FILE missing — data committed locally but NOT pushed" >&2
+    NO_PUSH=1
+  fi
 fi
 
-echo "sync done: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+# ---------------------------------------------------------------- 4. 构建站点
+if command -v npm >/dev/null 2>&1; then
+  npm ci --no-audit --no-fund >/dev/null 2>&1 || echo "WARN: npm ci failed" >&2
+  NODE_OPTIONS="--max-old-space-size=768" npm run build >/dev/null 2>&1
+  BUILD_RC=$?
+  echo "build rc=$BUILD_RC"
+  if [ "$BUILD_RC" -eq 0 ] && [ -f "$STAGE_DIR/index.html" ]; then
+    # 注入资料库生成物（不在 git 里）
+    if [ -d "$MIRROR_DIR" ]; then
+      for d in data books q drills; do
+        [ -d "$MIRROR_DIR/$d" ] && cp -a "$MIRROR_DIR/$d" "$STAGE_DIR/projects/xingtu-library/" 2>/dev/null
+      done
+      echo "xingtu mirror injected: $(find "$STAGE_DIR/projects/xingtu-library" -type f | wc -l) files"
+    else
+      echo "WARN: $MIRROR_DIR missing — deployed library will show the no-data notice" >&2
+    fi
+    N=$(find "$STAGE_DIR" -type f | wc -l)
+    if [ "$N" -lt 100 ]; then
+      fail "staged build looks incomplete ($N files); refusing to deploy"
+    fi
+    # 就地覆盖，绝不删除 DIST_DIR 本身（bind-mount 依赖其 inode）
+    if [ -d "$DIST_DIR" ]; then
+      cp -a "$STAGE_DIR/." "$DIST_DIR/"
+      python3 - "$STAGE_DIR" "$DIST_DIR" <<'PY'
+import os, sys
+src, dst = sys.argv[1], sys.argv[2]
+def rel(root):
+    out = set()
+    for r, _, fs in os.walk(root):
+        for f in fs:
+            out.add(os.path.relpath(os.path.join(r, f), root))
+    return out
+new, cur = rel(src), rel(dst)
+removed = 0
+for p in sorted(cur - new):
+    fp = os.path.join(dst, p)
+    if os.path.isfile(fp) or os.path.islink(fp):
+        os.remove(fp); removed += 1
+for r, dirs, fs in os.walk(dst, topdown=False):
+    if r != dst:
+        try:
+            if not os.listdir(r): os.rmdir(r)
+        except OSError:
+            pass
+print(f"pruned {removed} stale files; dist now {len(rel(dst))} files")
+PY
+      echo "deployed in place to $DIST_DIR"
+    else
+      echo "WARN: $DIST_DIR absent (bind-mount would be stale); recreating requires a caddy restart" >&2
+      mkdir -p "$DIST_DIR" && cp -a "$STAGE_DIR/." "$DIST_DIR/"
+      docker restart caddy >/dev/null 2>&1 && echo "caddy restarted" || echo "WARN: could not restart caddy" >&2
+    fi
+  else
+    echo "WARN: build failed or produced no dist; live site left untouched" >&2
+  fi
+else
+  echo "WARN: npm not available; skipped rebuild" >&2
+fi
+
+# ---------------------------------------------------------------- 5. 清缓存
+find "$REPO/.cache" -type f -mtime +14 -delete 2>/dev/null || true
+echo "===== exam-sync done $(LOG_PREFIX) ====="
+[ -n "${NO_PUSH:-}" ] && exit 2
+exit 0
