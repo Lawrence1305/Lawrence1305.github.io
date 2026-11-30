@@ -481,5 +481,10 @@ writeData('manifest', {
 });
 // 两版都写出哨兵，靠取值区分：避免前端用 404 探测制造噪声请求
 fs.writeFileSync(path.join(DATA, 'mirror.js'), `window.XTL_MIRROR=${MEDIA ? 1 : 0};\n`);
+// 数据变了就要让浏览器换掉缓存里的旧 app.js / 旧分块
+try {
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [path.join(HERE, 'version-assets.mjs'), OUT], { stdio: 'inherit' });
+} catch (e) { log('版本戳注入失败:', e.message); }
 log('统计:', JSON.stringify(stats));
 log('输出:', OUT, MEDIA ? '（离线镜像版，含图与宝典页）' : '（部署版，重资源走源站直链）');

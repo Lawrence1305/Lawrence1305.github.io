@@ -10,17 +10,21 @@
   const app = $('#view');
 
   /* ------------------------------------------------------------ 资源加载 */
+  /** 构建版本戳，由 tools/version-assets.mjs 在每次构建后注入（勿手改这一行） */
+  const BUILD = "3c064e4d12";
+  const cacheBust = (src) => (BUILD && src.startsWith('data/') && !src.includes('?') ? src + '?v=' + BUILD : src);
   const cache = {};
   function loadScript(src) {
-    if (cache[src]) return cache[src];
-    cache[src] = new Promise((res, rej) => {
+    const key = cacheBust(src);
+    if (cache[key]) return cache[key];
+    cache[key] = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = src;
+      s.src = key;
       s.onload = () => res(true);
-      s.onerror = () => { delete cache[src]; rej(new Error('load fail: ' + src)); };
+      s.onerror = () => { delete cache[key]; rej(new Error('load fail: ' + src)); };
       document.head.appendChild(s);
     });
-    return cache[src];
+    return cache[key];
   }
   async function data(key) {
     await loadScript('data/' + key + '.js');
