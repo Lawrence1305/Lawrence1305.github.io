@@ -260,6 +260,24 @@ if (!MIRROR) {
   T('部署版不含媒体目录（推送时无需上传）', () =>
     (!fs.existsSync(path.join(PROJ, 'q')) && !fs.existsSync(path.join(PROJ, 'books'))) || 'q/ 或 books/ 仍在，跑 tools/build.mjs（不带 --media）重建');
 }
+// 防回归：qp(题面扫描) / ms(评分方案扫描) / padBg 同样是图片数组。
+// 早先只镜像了 figs，导致离线版缺 2.2 万张图，且页面上只剩裸链接。
+T(MIRROR ? '离线模式：qp/ms/figs 截图全部落地' : '部署模式：qp/ms/figs 保留源站直链', () => {
+  const refs = new Set();
+  const tail = (u) => { const i = String(u).indexOf('/xingtu/'); return i < 0 ? null : u.slice(i + 8); };
+  for (const q of bank) for (const f of ['figs', 'qp', 'ms']) for (const u of q[f] || []) { const t = tail(u); if (t) refs.add(t); }
+  for (const q of chal) for (const u of q.figs || []) { const t = tail(u); if (t) refs.add(t); }
+  if (refs.size < 20000) return `图片引用数异常偏少: ${refs.size}（应约 2.4 万）`;
+  if (!MIRROR) return true;
+  const miss = [...refs].filter((t) => !fs.existsSync(path.join(PROJ, t)));
+  return miss.length === 0 || `缺 ${miss.length}/${refs.size}: ` + miss.slice(0, 3).join(', ');
+});
+T('渲染层契约：qp/ms 走图片分支而非文本', () => {
+  const src = fs.readFileSync(path.join(PROJ, 'assets/app.js'), 'utf8');
+  return (/mediaSplit\(q\.qp\)/.test(src) && /imgGroup\(qpm\.imgs/.test(src) && /imgGroup\(msm\.imgs/.test(src))
+    || 'questionCard 仍把 qp/ms 当文本输出';
+});
+
 const size = (() => { let t = 0; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
   const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else t += fs.statSync(p).size; } }; walk(PROJ); return t; })();
 

@@ -190,7 +190,12 @@ select.chip { padding-right: 26px; appearance: none; }
 .prose .hi { color: var(--champagne); }
 .prose h4, .prose .h { font-size: 15px; font-weight: 600; margin: 16px 0 6px; color: var(--text); }
 .figs { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
-.figs img { max-width: 320px; border-radius: 10px; background: #fff; padding: 4px; border: 1px solid var(--glass-border); }
+.figs a.fig { display: block; line-height: 0; border-radius: 12px; }
+.figs img { max-width: 320px; border-radius: 10px; background: #fff; padding: 4px; border: 1px solid var(--glass-border);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.figs a.fig:hover img { border-color: var(--glass-border-strong); transform: translateY(-2px); }
+/* 题面与评分方案的整页扫描：要能读清，宽度放大并允许换行 */
+.figs--doc img { max-width: min(620px, 100%); max-height: 760px; width: auto; }
 
 /* 答案区 */
 details.ans { margin-top: 12px; border-radius: 14px; border: 1px solid var(--glass-border); background: rgba(11, 19, 34, .55); overflow: hidden; }

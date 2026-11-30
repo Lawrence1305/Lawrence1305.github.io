@@ -47,6 +47,7 @@ tools/build.mjs         数据层构建器（默认部署版；--media 出离线
 tools/make-offline.mjs  一键生成离线镜像包 + 链接清单 + CONTENT.md
 tools/verify.mjs        数据完整性与引用一致性自检（自动识别两种模式）
 tools/qa-routes.mjs     39 条路由的浏览器渲染验收
+tools/check-figs.mjs    专项断言：qp/ms 必须是可加载的 img、文本无裸链接、切科筛选不残留
 tools/capture-shots.mjs 给主站项目页取运行截图（CDP，1440×900 @2x）
 tools/shots_to_webp.py  PNG → WebP 压图并生成 hero（10.8 MB → 0.4 MB）
 tools/shot-evidence.mjs 把每张截图对应路由的 DOM 事实打成文字证据
@@ -77,7 +78,8 @@ node tools/shot-evidence.mjs                        # 核对每张截图确实�
 crawl_units.py           162 个单元讲义
 crawl_rest.py            STEP 星岛 / 面试星系 / TMUA 专项题 / 宝典 217 个单元页
 crawl_drills.py          154 个出题器 + CIE-P1 历史特例题库
-crawl_figs.py            1943 张真题截图
+crawl_figs.py            1943 张题干配图（只遍历了 q.figs，漏了 qp/ms）
+crawl_figs_full.py       全量题图 24818 张（requests 连接池 + 32 并发，约 88 张/秒）
 crawl_figs_missing.py    题库补齐后新增引用到的 143 张图
 crawl_book_assets.py     宝典单元页的 993 张插图
 crawl_tmua_answers.py    TMUA 550 题的答案 + 详解 + 逐个错误选项错因
@@ -97,6 +99,12 @@ node tools/build.mjs --no-media   # 只出数据，不复制题图与宝典页
 原始文件形如 `window.FULL_BANK = {...}`（带 `String.raw` 模板），不是 JSON，
 构建器在 Node 里用 `new Function` 沙箱求值后序列化；CIE-P1 用历史命名
 `P1_FULL_BANK` / `P1_CHALLENGE`，产物也不在通用路径（`js/p1-bank-full.js`），构建器已适配。
+
+| 题图 | 24818 张：`qp` 题面扫描 11459 + `ms` 评分方案扫描 11191 + `figs` 题干配图 2086 + `padBg` 手写底图 82；另有 993 张宝典插图、167 张面试配图、22 张 TMUA 示意图 |
+
+> **题面与评分方案是图片数组而非文本**：`qp[]` 装题面扫描件、`ms[]` 装评分方案扫描件、
+> `figs[]` 是题干配图。渲染层用 `mediaSplit()` 按内容分流成 `<img>`；
+> 最初版本把它们当文本输出，页面上就只剩一串裸链接（`tools/check-figs.mjs` 现在盯着这个）。
 
 ## 两种产物：部署版（轻）与离线镜像版（全）
 
@@ -164,7 +172,8 @@ node tools/verify.mjs                      # 33 项数据完整性与引用一�
 node tools/qa-routes.mjs [baseUrl] [cdp]    # 39 条路由的浏览器渲染验收（异常 / 破图 / 资源 404）
 ```
 
-`verify.mjs` 覆盖：讲义文件齐全、题库题数与统计一致、每题至少有题干或小问、题图全部落地、
+`verify.mjs` 覆盖：讲义文件齐全、题库题数与统计一致、每题至少有题干或小问、
+  24818 张 qp/ms/figs 引用全部落地（离线版）或保留直链（部署版）、渲染层契约、
 挑战题都有答案载体（blanks / final / rubric / 详解）、宝典页无残留源站直链、
 数据里没有残留 `static/…` 相对引用、站内引用的每张图都能落到文件、TMUA 答案与详解、
 STEP 每岛有内容、面试索引、真题卷链接、出题器可执行、KaTeX vendor 完整、

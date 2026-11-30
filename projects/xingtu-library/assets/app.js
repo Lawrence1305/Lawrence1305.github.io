@@ -95,18 +95,48 @@
     });
   }
 
-  /** 题图：镜像在则本地，否则源站直链；本地缺文件时再兜底回直链 */
+  /** 镜像在则用站内相对路径，否则还原成源站整链 */
   function remoteOf(f) {
+    if (typeof f !== 'string' || !f) return null;
     if (/^https?:/.test(f)) return f;
     for (const k in STATIC_REMOTE) if (f.startsWith(k)) return STATIC_REMOTE[k] + f.slice(k.length);
-    return null;
+    return TOWER + f;
   }
   function figUrl(f) { return refSrc(f); }
-  function imgTag(f, alt) {
-    const src = figUrl(f);
-    const remote = remoteOf(f);
-    const back = remote && remote !== src ? ` onerror="this.onerror=null;this.src='${esc(remote)}'"` : '';
-    return `<img loading="lazy" src="${esc(src)}" alt="${esc(alt || '题目配图')}"${back}>`;
+
+  /** 题图 / 示意图区块（镜像在则本地，否则直链）；点击可原图打开 */
+  function imgGroup(list, cls) {
+    const xs = (list || []).filter(Boolean);
+    if (!xs.length) return '';
+    return `<div class="figs${cls ? ' ' + cls : ''}">${xs.map((f) => {
+      const src = figUrl(f);
+      const back = remoteOf(f);
+      const onerr = back && back !== src ? ` onerror="this.onerror=null;this.src='${esc(back)}'"` : '';
+      return `<a class="fig" href="${esc(back || src)}" target="_blank" rel="noopener" title="点击查看原图">` +
+        `<img loading="lazy" src="${esc(src)}" alt="题目配图"${onerr}></a>`;
+    }).join('')}</div>`;
+  }
+  function figsBlock(list) { return imgGroup(list); }
+
+  /**
+   * qp / ms / figs 这些数组里装的是「截图 URL」而不是文本
+   * （qp=题面扫描，ms=评分方案扫描，共 2.2 万+ 张）。
+   * 早先按文本输出，页面上就只剩一串裸链接；这里按内容分流。
+   */
+  const IMGREF = /^(?:https?:\/\/\S+|static\/\S+|q\/\S+)\.(?:png|jpe?g|webp|gif|svg)$/i;
+  const isImgRef = (x) => typeof x === 'string' && !/[<>"']/.test(x) && IMGREF.test(x.trim());
+  function mediaSplit(list) {
+    const imgs = [], texts = [];
+    for (const it of list || []) {
+      if (it == null || it === '') continue;
+      if (typeof it === 'string') { isImgRef(it) ? imgs.push(it.trim()) : texts.push(it); }
+      else if (typeof it === 'object') {
+        if (it.img && isImgRef(it.img)) imgs.push(it.img);
+        if (it.t) texts.push(it.t);
+        else if (it.text) texts.push(it.text);
+      }
+    }
+    return { imgs, texts };
   }
 
   /* ------------------------------------------------------------ 导航 */
@@ -341,8 +371,10 @@
     const M = await manifest();
     const b = M.books.find((x) => x.id === bid);
     if (!d) return page(bid, '该科目没有抓到题库', `<div class="empty">见科目页</div>`, 'subjects');
-    if (unit) bankState.unit = unit; else if (location.hash === '#/bank/' + bid) bankState.unit = '';
-    bankState.bid = bid;
+    /* 切换科目时重置筛选：否则上一科的搜索词会残留，新科目看起来「没有题目」 */
+    if (bankState.bid !== bid) Object.assign(bankState, { bid, unit: '', tier: '', year: '', q: '', limit: 60 });
+    else if (unit) bankState.unit = unit;
+    else if (location.hash === '#/bank/' + bid) bankState.unit = '';
     if (bankState.q === undefined) bankState.q = '';
 
     const years = uniq(d.questions.map((q) => String(q.year))).sort().reverse();
@@ -399,7 +431,13 @@
     const units = (q.units || (q.unit ? [q.unit] : [])).map((u) => `<span class="pill">${esc(u)}</span>`).join('');
     const figs = figsBlock(q.figs);
     const parts = (q.parts || []).map((p, i) => `<p>${p.id ? `<b>(${esc(p.id)})</b> ` : ''}${raw(p.t || '')}${p.m ? ` <span class="pill">[${p.m}]</span>` : ''}</p>`).join('');
-    const qp = (q.qp || []).map((x) => `<p class="prose">${raw(typeof x === 'string' ? x : x.t || '')}</p>`).join('');
+    /* qp = 题面扫描件，ms = 评分方案扫描件，数组元素是图片 URL（见 mediaSplit 注释） */
+    const qpm = mediaSplit(q.qp);
+    const msm = mediaSplit(q.ms);
+    const qpText = qpm.texts.map((t) => `<div class="prose">${raw(t)}</div>`).join('');
+    const qpImg = imgGroup(qpm.imgs, 'figs--doc');
+    const msImgs = imgGroup(msm.imgs, 'figs--doc');
+    const msText = msm.texts.map((t) => `<div class="prose">${raw(t)}</div>`).join('');
     const ans = (q.msPts || []).map((p, i) => `<div class="msp">${(p.ms || []).map((line) => {
       const m = /^([MAB]\d*)\s+([\s\S]*)$/.exec(line);
       return `<div class="k ${m ? m[1][0].toLowerCase() : ''}">${m ? esc(m[1]) : '·'}</div><div class="prose">${m ? raw(m[2]) : raw(line)}</div>`;
@@ -413,10 +451,11 @@
         ${q.marks ? `<span class="pill ok">${q.marks} 分</span>` : ''}
         ${q.tier ? `<span class="pill">${esc(q.tier)}</span>` : ''}${units}${tags}<span class="sp"></span>${pdfs}
       </div>
-      ${q.stem ? `<div class="prose">${raw(q.stem)}</div>` : ''}${parts}${qp}${figs}
+      ${q.stem ? `<div class="prose">${raw(q.stem)}</div>` : ''}${parts}${qpText}${qpImg}${figs}
       ${skm ? `<div class="bar" style="margin:10px 0 0">评分点映射 ${skm}</div>` : ''}
-      ${ans ? `<details class="ans"><summary>官方评分点 / 答案（${(q.msPts || []).length} 段）</summary><div class="in">${ans}</div></details>`
-        : (q.ms && q.ms.length ? `<details class="ans"><summary>评分方案原文</summary><div class="in prose">${q.ms.map((x) => raw(typeof x === 'string' ? x : x.t || '')).join('')}</div></details>` : '')}
+      ${ans ? `<details class="ans"><summary>官方评分点 / 答案（${(q.msPts || []).length} 段）</summary><div class="in">${ans}</div></details>` : ''}
+      ${msImgs || msText ? `<details class="ans"><summary>评分方案原图${msm.imgs.length ? `（${msm.imgs.length} 张）` : ''}</summary><div class="in">${msImgs}${msText}</div></details>` : ''}
+      ${!ans && !msImgs && !msText && q.msPdf ? `<div class="note">该题无展开的评分点，评分方案见上方 PDF 直链。</div>` : ''}
     </article>`;
   }
 
@@ -790,12 +829,6 @@
         <h4>${esc(g.name)}</h4><div class="en">${esc(g.subtitle || '')}</div>
         <div class="meta"><span class="pill acc">${num(g.total)} 题</span><span class="pill">${g.core} 核心</span>
         <span class="pill">${g.clusters} 簇</span></div></a>`).join('')}</div>`, 'interview');
-  }
-  /** 题图 / 示意图区块（站内镜像优先） */
-  function figsBlock(list) {
-    const xs = (list || []).filter(Boolean);
-    if (!xs.length) return '';
-    return `<div class="figs">${xs.map((f) => imgTag(f)).join('')}</div>`;
   }
   /** 面试题：core 条目自带答案与解析，cluster 条目由 /api/item + /reveal 补全 */
   function ivCard(x, badge) {
