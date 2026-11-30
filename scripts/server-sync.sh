@@ -100,11 +100,35 @@ else
 fi
 
 # ---------------------------------------------------------------- 4. 构建站点
+BUILD_LOG="${EXAM_SYNC_BUILD_LOG:-/var/log/exam-sync-build.log}"
 if command -v npm >/dev/null 2>&1; then
-  npm ci --no-audit --no-fund >/dev/null 2>&1 || echo "WARN: npm ci failed" >&2
-  NODE_OPTIONS="--max-old-space-size=768" npm run build >/dev/null 2>&1
+  # 依赖与构建输出必须留档：早先把输出丢进 /dev/null，构建失败也无从查起
+  {
+    echo "----- npm ci $(LOG_PREFIX) -----"
+    npm ci --no-audit --no-fund 2>&1 | tail -20
+  } >"$BUILD_LOG" 2>&1
+  CI_RC=$?
+  # 上一轮就是栽在「npm ci 返回 0 但装出残缺树」，所以装完先抽查关键文件
+  if [ ! -f node_modules/yargs-parser/build/index.cjs ] || [ ! -d node_modules/astro ]; then
+    echo "FAIL: node_modules looks incomplete after npm ci (rc=$CI_RC); see $BUILD_LOG" >&2
+    rm -rf node_modules
+    npm ci --no-audit --no-fund >>"$BUILD_LOG" 2>&1
+    if [ ! -f node_modules/yargs-parser/build/index.cjs ]; then
+      echo "FAIL: still incomplete; leaving the live site untouched" >&2
+      exit 3
+    fi
+    echo "reinstalled node_modules OK"
+  fi
+  {
+    echo "----- build $(LOG_PREFIX) -----"
+    NODE_OPTIONS="--max-old-space-size=768" npm run build 2>&1 | tail -40
+  } >>"$BUILD_LOG" 2>&1
   BUILD_RC=$?
-  echo "build rc=$BUILD_RC"
+  echo "build rc=$BUILD_RC (日志: $BUILD_LOG)"
+  if grep -qiE 'ERR_MODULE_NOT_FOUND|Cannot find package|npm ERR!' "$BUILD_LOG"; then
+    echo "WARN: build log contains module/npm errors:" >&2
+    grep -iE 'ERR_MODULE_NOT_FOUND|Cannot find package|npm ERR!' "$BUILD_LOG" | head -3 >&2
+  fi
   if [ "$BUILD_RC" -eq 0 ] && [ -f "$STAGE_DIR/index.html" ]; then
     # 注入资料库生成物（不在 git 里）
     if [ -d "$MIRROR_DIR" ]; then
