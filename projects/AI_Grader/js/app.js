@@ -1,6 +1,7 @@
 /**
  * AI Grader · app.js
  * 主流程编排：上传 → 渲染 → AI 批改 → 解析页 → 打勾 → 合成 → 结果展示。
+ * 配置三态：私密托管（服务器持钥）/ 托管下自定义接口 / 本地 BYOK。
  * 依赖：AIG.ai / AIG.pdfio / AIG.sheets
  */
 (function () {
@@ -14,10 +15,14 @@
     busy: false,
     finalBytes: null,
     finalName: '',
-    layout: []
+    layout: [],
+    cfgSource: 'server', // 托管模式下：server | custom
+    modelIds: []
   };
 
   var STEP_ORDER = ['parse', 'grade', 'sheets', 'mark', 'compose'];
+  var MODEL_KEY = 'ai-grader-model';
+  var SOURCE_KEY = 'ai-grader-source';
 
   /* ---------------- 基础 UI ---------------- */
 
@@ -64,14 +69,28 @@
     refreshStartState();
   }
 
-  /* ---------------- 配置 ---------------- */
+  /* ---------------- 配置 / 接口来源 / 模型 ---------------- */
+
+  function manualActive() {
+    return !$('manualModelWrap').hidden && $('cfgModelManual').value.trim() !== '';
+  }
+
+  function currentModel() {
+    if (manualActive()) return $('cfgModelManual').value.trim();
+    return $('cfgModelSelect').value;
+  }
+
+  function saveModelChoice() {
+    try { localStorage.setItem(MODEL_KEY, currentModel()); } catch (e) { /* ignore */ }
+  }
 
   function readConfig() {
     var h = AIG.ai.hosted();
+    var useServer = h && state.cfgSource === 'server';
     return {
-      baseUrl: h ? h.baseUrl : $('cfgBase').value.trim(),
-      apiKey: h ? '' : $('cfgKey').value.trim(),
-      model: $('cfgModel').value.trim() || (h ? h.defaultModel : ''),
+      baseUrl: useServer ? h.baseUrl : $('cfgBase').value.trim(),
+      apiKey: useServer ? '' : $('cfgKey').value.trim(),
+      model: currentModel() || (useServer ? h.defaultModel : ''),
       renderWidth: Number($('cfgWidth').value) || 1600,
       timeoutSec: Number($('cfgTimeout').value) || 600,
       maxTokens: Number($('cfgMaxTokens').value) || 0
@@ -80,7 +99,6 @@
 
   function fillConfig(cfg) {
     $('cfgBase').value = cfg.baseUrl || '';
-    $('cfgModel').value = cfg.model || '';
     $('cfgKey').value = cfg.apiKey || '';
     $('cfgWidth').value = cfg.renderWidth || 1600;
     $('cfgTimeout').value = cfg.timeoutSec || 600;
@@ -89,8 +107,26 @@
 
   function configReady(cfg) {
     var h = AIG.ai.hosted();
-    if (h) return Boolean(h.loggedIn && cfg.model);
+    if (h) {
+      if (!h.loggedIn || !cfg.model) return false;
+      if (state.cfgSource === 'server') return true;
+      return Boolean(cfg.baseUrl && cfg.apiKey);
+    }
     return Boolean(cfg.baseUrl && cfg.model && cfg.apiKey);
+  }
+
+  function applySourceUI() {
+    var h = AIG.ai.hosted();
+    $('sourceGroup').hidden = !h;
+    if (h) {
+      $('cfgSource').value = state.cfgSource;
+      var useServer = state.cfgSource === 'server';
+      $('cfgFields').hidden = useServer;
+      $('cfgHostedNote').hidden = !useServer;
+    } else {
+      $('cfgFields').hidden = false;
+      $('cfgHostedNote').hidden = true;
+    }
   }
 
   function refreshStartState() {
@@ -102,18 +138,56 @@
     if (state.busy) note.textContent = '批改进行中…';
     else if (h && !h.loggedIn) note.textContent = '请先登录。';
     else if (!state.answer) note.textContent = '请先上传作答 PDF。';
-    else if (!configReady(cfg)) note.textContent = h ? '请选择模型。' : '请补全 API 配置（接口地址 / 模型 / Key）。';
+    else if (!cfg.model) note.textContent = '请选择或输入模型。';
+    else if (!configReady(cfg)) note.textContent = (h && state.cfgSource === 'custom')
+      ? '自定义接口需填写地址与 Key。'
+      : '请补全 API 配置（接口地址 / 模型 / Key）。';
     else note.textContent = '就绪：' + state.answer.name + (state.ref ? ' + 参考答案' : '（无参考答案，AI 自行判题）');
   }
 
-  /* ---------------- 模型列表 ---------------- */
+  /** 把模型列表填进真正的下拉框，并尽量保持当前选择 */
+  function populateModels(ids) {
+    state.modelIds = ids;
+    var sel = $('cfgModelSelect');
+    var prev = currentModel();
+    sel.innerHTML = '';
+    var ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = ids.length ? '（选择模型）' : '（未查询到模型，可手动输入）';
+    sel.appendChild(ph);
+    ids.forEach(function (id) {
+      var opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = id;
+      sel.appendChild(opt);
+    });
+    var h = AIG.ai.hosted();
+    var want = prev || (h && state.cfgSource === 'server' ? h.defaultModel : '') || '';
+    if (!want) {
+      try { want = localStorage.getItem(MODEL_KEY) || ''; } catch (e) { /* ignore */ }
+    }
+    if (want && ids.indexOf(want) > -1) {
+      sel.value = want;
+      $('manualModelWrap').hidden = true;
+      $('cfgModelManual').value = '';
+    } else if (want) {
+      $('manualModelWrap').hidden = false;
+      $('cfgModelManual').value = want;
+      sel.value = '';
+    } else {
+      sel.value = ids[0] || '';
+    }
+    saveModelChoice();
+    refreshStartState();
+  }
 
   async function queryModels(auto) {
     var msg = $('modelQueryMsg');
     var btn = $('btnQueryModels');
     var cfg = readConfig();
     var h = AIG.ai.hosted();
-    if (!h && (!cfg.baseUrl || !cfg.apiKey)) {
+    var useServer = h && state.cfgSource === 'server';
+    if (!useServer && (!cfg.baseUrl || !cfg.apiKey)) {
       if (!auto) msg.textContent = '请先填写接口地址与 Key。';
       return;
     }
@@ -122,19 +196,9 @@
     msg.textContent = '查询中…';
     try {
       var ids = await AIG.ai.fetchModels(cfg);
-      var dl = $('modelOptions');
-      dl.innerHTML = '';
-      ids.forEach(function (id) {
-        var opt = document.createElement('option');
-        opt.value = id;
-        dl.appendChild(opt);
-      });
-      if (!$('cfgModel').value.trim()) {
-        $('cfgModel').value = (h && h.defaultModel && ids.indexOf(h.defaultModel) > -1) ? h.defaultModel : (ids[0] || '');
-      }
-      msg.textContent = '共 ' + ids.length + ' 个模型，已填入下拉候选。';
+      populateModels(ids);
+      msg.textContent = '共 ' + ids.length + ' 个模型，已载入下拉列表。';
       log('模型列表查询成功：' + ids.length + ' 个。');
-      refreshStartState();
     } catch (e) {
       msg.textContent = (e && e.message ? e.message : String(e));
       if (!auto) log('模型列表查询失败：' + (e && e.message ? e.message : e));
@@ -489,31 +553,59 @@
     await AIG.ai.ready;
     var h = AIG.ai.hosted();
     if (h) {
-      // 私密托管：隐藏自填接口/Key，展示托管说明与会话条
-      $('cfgFields').hidden = true;
-      $('cfgHostedNote').hidden = false;
+      try { state.cfgSource = localStorage.getItem(SOURCE_KEY) === 'custom' ? 'custom' : 'server'; }
+      catch (e) { state.cfgSource = 'server'; }
       $('hostedBase').textContent = h.baseUrl;
-      $('cfgModel').value = h.defaultModel || '';
+      applySourceUI();
       updateHostedBar();
       if (!h.loggedIn) showLogin();
       else queryModels(true);
     } else {
       fillConfig(AIG.ai.loadConfig());
+      applySourceUI();
       var notes = [];
       if (AIG.ai.hasLocalDefaults()) notes.push('已载入本地默认配置（config.local.json，仅本机，不入库、不部署）');
       if (AIG.ai.proxyAvailable()) notes.push('同源 LLM 代理已启用');
       if (notes.length) $('testApiMsg').textContent = notes.join(' · ');
       if (configReady(readConfig())) queryModels(true);
     }
-    ['cfgBase', 'cfgModel', 'cfgKey', 'cfgWidth', 'cfgTimeout', 'cfgMaxTokens'].forEach(function (id) {
+
+    ['cfgBase', 'cfgKey', 'cfgWidth', 'cfgTimeout', 'cfgMaxTokens'].forEach(function (id) {
       $(id).addEventListener('input', function () {
         if (!AIG.ai.hosted()) AIG.ai.saveConfig(readConfig());
         refreshStartState();
       });
     });
+    $('cfgSource').addEventListener('change', function () {
+      state.cfgSource = $('cfgSource').value;
+      try { localStorage.setItem(SOURCE_KEY, state.cfgSource); } catch (e) { /* ignore */ }
+      applySourceUI();
+      refreshStartState();
+      if (configReady(readConfig())) queryModels(true);
+    });
+    $('cfgModelSelect').addEventListener('change', function () {
+      if ($('cfgModelSelect').value) {
+        $('manualModelWrap').hidden = true;
+        $('cfgModelManual').value = '';
+      }
+      saveModelChoice();
+      refreshStartState();
+    });
+    $('btnManualModel').addEventListener('click', function () {
+      var wrap = $('manualModelWrap');
+      wrap.hidden = !wrap.hidden;
+      $('btnManualModel').textContent = wrap.hidden ? '列表里没有？手动输入模型名' : '收起手动输入，使用下拉列表';
+      if (!wrap.hidden) $('cfgModelManual').focus();
+      refreshStartState();
+    });
+    $('cfgModelManual').addEventListener('input', function () {
+      saveModelChoice();
+      refreshStartState();
+    });
+    $('btnQueryModels').addEventListener('click', function () { queryModels(false); });
+
     $('loginForm').addEventListener('submit', doLogin);
     $('btnLogout').addEventListener('click', doLogout);
-    $('btnQueryModels').addEventListener('click', function () { queryModels(false); });
 
     wireUpload('answer', 'dropAnswer', 'fileAnswer');
     wireUpload('ref', 'dropRef', 'fileRef');

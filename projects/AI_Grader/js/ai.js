@@ -93,7 +93,12 @@
   async function fetchModels(cfg) {
     var resp;
     if (hostedInfo) {
-      resp = await fetch('/api/grader/models');
+      var mh = {};
+      if (cfg.apiKey && cfg.baseUrl) {
+        mh['x-upstream-base'] = String(cfg.baseUrl).trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+        mh.Authorization = 'Bearer ' + cfg.apiKey;
+      }
+      resp = await fetch('/api/grader/models', { headers: mh });
     } else {
       var endpoint = normalizeEndpoint(cfg.baseUrl).replace(/\/chat\/completions$/, '/models');
       var headers = { Authorization: 'Bearer ' + cfg.apiKey };
@@ -212,8 +217,14 @@
     var headers = { 'Content-Type': 'application/json' };
     var reqUrl;
     if (hostedInfo) {
-      // 私密托管：会话 Cookie 鉴权，密钥在服务器侧注入
+      // 私密托管：会话 Cookie 鉴权。默认密钥在服务器侧注入；
+      // 用户选了自定义接口时，带上 x-upstream-base + 自己的 Key，
+      // 由服务器校验（https 公网）后转发，避开浏览器 CORS。
       reqUrl = '/api/grader/chat';
+      if (cfg.apiKey && cfg.baseUrl) {
+        headers['x-upstream-base'] = String(cfg.baseUrl).trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+        headers.Authorization = 'Bearer ' + cfg.apiKey;
+      }
     } else {
       headers.Authorization = 'Bearer ' + cfg.apiKey;
       reqUrl = endpoint;
@@ -344,6 +355,9 @@
     if (!cfg.model) throw new Error('请先填写模型名称。');
     if (!hostedInfo && !cfg.apiKey) throw new Error('请先填写 API Key。');
     if (hostedInfo && !hostedInfo.loggedIn) throw new Error('请先登录。');
+    if (hostedInfo && !cfg.apiKey && cfg.baseUrl && cfg.baseUrl !== hostedInfo.baseUrl) {
+      throw new Error('自定义接口需要填写对应的 API Key。');
+    }
     var messages = [
       { role: 'system', content: SYSTEM_PROMPT },
       { role: 'user', content: buildUserContent(answerImages, refImages) }

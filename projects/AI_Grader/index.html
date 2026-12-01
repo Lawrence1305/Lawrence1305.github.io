@@ -55,6 +55,14 @@
         <span class="step-no">01</span> API 配置
         <span class="hint">OpenAI 兼容接口 · 需要支持图片输入（视觉模型）· 配置保存在本地浏览器</span>
       </div>
+      <div class="field-group" id="sourceGroup" hidden>
+        <label class="field-label" for="cfgSource">接口来源</label>
+        <select class="field" id="cfgSource">
+          <option value="server">服务器托管（默认 · 密钥在服务器）</option>
+          <option value="custom">自定义接口（换用其它家的模型）</option>
+        </select>
+        <div class="desc">默认使用服务器配置的接口；选「自定义」可自填地址与 Key，请求仍经登录鉴权的服务器转发。</div>
+      </div>
       <div id="cfgHostedNote" class="hosted-note" hidden>
         <p>私密托管模式：接口与密钥由服务器保管（<span id="hostedBase"></span>），浏览器不接触密钥。</p>
       </div>
@@ -71,13 +79,20 @@
         </div>
       </div>
       <div class="field-group">
-        <label class="field-label" for="cfgModel">模型名称</label>
+        <label class="field-label" for="cfgModelSelect">模型</label>
         <div class="model-row">
-          <input class="field" type="text" id="cfgModel" list="modelOptions" placeholder="例如 gpt-4o / qwen-vl-max / glm-4v" autocomplete="off">
+          <select class="field" id="cfgModelSelect">
+            <option value="">（点「查询模型」加载列表）</option>
+          </select>
           <button class="btn-glass btn-sm" id="btnQueryModels" type="button">查询模型</button>
         </div>
-        <datalist id="modelOptions"></datalist>
-        <div class="desc">必须是支持多张图片理解的视觉模型。点「查询模型」拉取当前接口可用列表。<span id="modelQueryMsg"></span></div>
+        <div class="model-manual-toggle">
+          <button class="link-btn" id="btnManualModel" type="button">列表里没有？手动输入模型名</button>
+        </div>
+        <div class="model-row" id="manualModelWrap" hidden>
+          <input class="field" type="text" id="cfgModelManual" placeholder="手动输入模型名，如 gpt-4o" autocomplete="off">
+        </div>
+        <div class="desc">必须是支持多张图片理解的视觉模型。<span id="modelQueryMsg"></span></div>
       </div>
       <details class="adv">
         <summary>高级设置（渲染精度 / 超时 / 输出上限）</summary>

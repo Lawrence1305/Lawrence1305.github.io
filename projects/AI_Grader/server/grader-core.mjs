@@ -113,11 +113,48 @@ export function createGraderApi(config) {
     return verifyToken(parseCookies(req)[COOKIE], config.secret);
   }
 
-  async function upstream(pathname, init) {
-    return fetch(base + pathname, Object.assign({
-      headers: { Authorization: 'Bearer ' + config.apiKey },
+  /** 自定义上游白名单校验：仅 https 公网地址，阻断内网/回环/元数据（SSRF 防护） */
+  function isPublicHttps(raw) {
+    let u;
+    try { u = new URL(String(raw)); } catch { return false; }
+    if (u.protocol !== 'https:') return false;
+    const h = u.hostname.toLowerCase();
+    if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.lan')) return false;
+    if (h.includes(':')) return false; // IPv6 字面量一律拒绝
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
+      const [a, b] = h.split('.').map(Number);
+      if (a === 0 || a === 10 || a === 127 ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        (a === 169 && b === 254) ||
+        (a === 100 && b >= 64 && b <= 127)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * 解析本次请求的上游：默认服务器配置的接口+密钥；
+   * 已登录用户可用 x-upstream-base 头覆盖为其它家的接口，
+   * 并自带 Authorization（自定义 Key）。覆盖地址必须为 https 公网。
+   */
+  function resolveUpstream(req) {
+    const override = req.headers['x-upstream-base'];
+    if (!override) return { base, auth: 'Bearer ' + config.apiKey, error: null };
+    const ob = String(override).trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+    if (!isPublicHttps(ob)) return { base: null, auth: null, error: '自定义接口地址不合法：需 https 公网地址' };
+    return {
+      base: ob,
+      auth: req.headers.authorization || ('Bearer ' + config.apiKey),
+      error: null
+    };
+  }
+
+  async function upstream(up, pathname, init) {
+    const headers = Object.assign({ Authorization: up.auth }, (init && init.headers) || {});
+    return fetch(up.base + pathname, Object.assign({
+      headers,
       signal: AbortSignal.timeout(600000)
-    }, init));
+    }, init, { headers }));
   }
 
   /** 处理 /api/grader/*；返回 true 表示已处理 */
@@ -169,10 +206,12 @@ export function createGraderApi(config) {
 
     if (route === '/models' && req.method === 'GET') {
       if (!authed(req)) { json(res, 401, { error: '未登录' }); return true; }
+      const up = resolveUpstream(req);
+      if (up.error) { json(res, 400, { error: up.error }); return true; }
       try {
-        const up = await upstream('/models');
-        const text = await up.text();
-        res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
+        const r = await upstream(up, '/models');
+        const text = await r.text();
+        res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
         res.end(text);
       } catch (e) {
         json(res, 502, { error: '模型列表查询失败：' + (e && e.message ? e.message : e) });
@@ -182,18 +221,20 @@ export function createGraderApi(config) {
 
     if (route === '/chat' && req.method === 'POST') {
       if (!authed(req)) { json(res, 401, { error: '未登录' }); return true; }
+      const up = resolveUpstream(req);
+      if (up.error) { json(res, 400, { error: up.error }); return true; }
       let body;
       try { body = await readBody(req, MAX_CHAT_BODY); }
       catch { json(res, 413, { error: '请求体过大' }); return true; }
       try {
-        const up = await upstream('/chat/completions', {
+        const r = await upstream(up, '/chat/completions', {
           method: 'POST',
-          headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body
         });
-        const respBody = Buffer.from(await up.arrayBuffer());
-        res.writeHead(up.status, {
-          'Content-Type': up.headers.get('content-type') || 'application/json',
+        const respBody = Buffer.from(await r.arrayBuffer());
+        res.writeHead(r.status, {
+          'Content-Type': r.headers.get('content-type') || 'application/json',
           'Cache-Control': 'no-store'
         });
         res.end(respBody);

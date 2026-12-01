@@ -137,20 +137,63 @@ try {
     const loggedIn = await waitFor(`document.getElementById('loginOverlay').hidden && !document.getElementById('hostedBar').hidden`);
     check('正确账号登录成功', loggedIn);
     if (!loggedIn) throw new Error('登录失败，终止');
-    const modelsLoaded = await waitFor(`document.querySelectorAll('#modelOptions option').length > 0`);
-    const modelCount = await evalJs(`document.querySelectorAll('#modelOptions option').length`);
+    const modelsLoaded = await waitFor(`document.querySelectorAll('#cfgModelSelect option').length > 1`);
+    const modelCount = await evalJs(`document.querySelectorAll('#cfgModelSelect option').length - 1`);
     check('登录后自动拉取模型列表', modelsLoaded, modelCount + ' 个模型');
-    const modelVal = await evalJs(`document.getElementById('cfgModel').value`);
-    check('默认模型已填入', Boolean(modelVal), modelVal);
+    const modelVal = await evalJs(`document.getElementById('cfgModelSelect').value`);
+    check('下拉框正确显示并选中模型', Boolean(modelVal), modelVal);
+
+    /* ---- 自定义接口覆盖（换其它家的模型的权利） ---- */
+    const creds2 = JSON.parse(fs.readFileSync(path.join(ROOT, 'projects/AI_Grader/server/config.local.json'), 'utf8'));
+    await evalJs(`(() => {
+      const s = document.getElementById('cfgSource');
+      s.value = 'custom';
+      s.dispatchEvent(new Event('change'));
+      return true;
+    })()`);
+    check('切换自定义接口后显示地址/Key 输入', await evalJs(`!document.getElementById('cfgFields').hidden`));
+    await evalJs(`(() => {
+      document.getElementById('cfgBase').value = ${JSON.stringify(creds2.baseUrl)};
+      document.getElementById('cfgKey').value = ${JSON.stringify(creds2.apiKey)};
+      document.getElementById('cfgBase').dispatchEvent(new Event('input'));
+      document.getElementById('cfgKey').dispatchEvent(new Event('input'));
+      document.getElementById('btnQueryModels').click();
+      return true;
+    })()`);
+    const customModels = await waitFor(`document.getElementById('modelQueryMsg').textContent.includes('已载入下拉列表')`);
+    check('自定义接口经服务器代理查询模型成功', customModels);
+    /* SSRF 防护：内网/元数据地址必须被拒（Node 侧登录取 HttpOnly Cookie） */
+    const loginResp = await fetch(`http://127.0.0.1:${PORT}/api/grader/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: creds2.username, password: creds2.password })
+    });
+    const jar = (loginResp.headers.get('set-cookie') || '').split(';')[0];
+    const ssrf = await fetch(`http://127.0.0.1:${PORT}/api/grader/models`, {
+      headers: { Cookie: jar, 'x-upstream-base': 'https://127.0.0.1:8787' }
+    });
+    check('SSRF 防护拒绝内网上游 (400)', ssrf.status === 400, 'HTTP ' + ssrf.status);
+    const ssrf2 = await fetch(`http://127.0.0.1:${PORT}/api/grader/models`, {
+      headers: { Cookie: jar, 'x-upstream-base': 'https://169.254.169.254/latest' }
+    });
+    check('SSRF 防护拒绝云元数据 (400)', ssrf2.status === 400, 'HTTP ' + ssrf2.status);
+    /* 切回托管默认 */
+    await evalJs(`(() => {
+      const s = document.getElementById('cfgSource');
+      s.value = 'server';
+      s.dispatchEvent(new Event('change'));
+      return true;
+    })()`);
+    await waitFor(`document.getElementById('cfgModelSelect').value !== ''`);
+    check('切回服务器托管默认', await evalJs(`document.getElementById('cfgFields').hidden`));
   } else {
     const localCfg = await evalJs(`(() => ({
       has: window.AIG.ai.hasLocalDefaults(),
       base: document.getElementById('cfgBase').value,
-      model: document.getElementById('cfgModel').value,
+      model: document.getElementById('cfgModelSelect').value,
       key: Boolean(document.getElementById('cfgKey').value)
     }))()`);
     if (localCfg.has) {
-      check('本地默认配置已自动载入', localCfg.base.includes('token-plan') && localCfg.key && Boolean(localCfg.model), localCfg.model);
+      check('本地默认配置已自动载入', localCfg.base.includes('token-plan') && localCfg.key, localCfg.base);
     }
     check('同源 LLM 代理已启用', await evalJs(`window.AIG.ai.proxyAvailable()`) === true);
   }
