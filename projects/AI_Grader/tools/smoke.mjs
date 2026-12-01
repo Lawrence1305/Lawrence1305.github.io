@@ -1,0 +1,253 @@
+/**
+ * AI Grader 冒烟验收：无头 Chrome 走一遍完整管线。
+ * - 本地托管模式（server/config.local.json 存在）：验证登录门 / 错误密码拦截 /
+ *   未登录 401 / 模型列表拉取 / 真实 API 连通，再跑演示管线。
+ * - 本地 BYOK 模式：验证本地默认配置 / 同源代理 / 真实 API 连通，再跑演示管线。
+ * 用法: node projects/AI_Grader/tools/smoke.mjs
+ * 依赖: 本机 Chrome（可用 CHROME_PATH 覆盖）、可访问 CDN 的网络。
+ * 截图落在仓库 .screenshots/ai-grader/（gitignored）。退出码 0 = 通过。
+ */
+import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import url from 'node:url';
+import { createAppServer } from './serve.mjs';
+
+const ROOT = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '../../..');
+const SHOTS = path.join(ROOT, '.screenshots', 'ai-grader');
+const PORT = 8123;
+const CDP_PORT = 9334;
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+
+const server = createAppServer();
+await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-grader-smoke-'));
+const chrome = spawn(CHROME, [
+  '--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`,
+  '--no-first-run', '--no-default-browser-check', '--disable-gpu',
+  '--window-size=1440,900', 'about:blank'
+], { stdio: 'ignore' });
+
+async function findTarget() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+      const page = list.find(t => t.type === 'page');
+      if (page) return page.webSocketDebuggerUrl;
+    } catch { /* 尚未就绪 */ }
+    await sleep(250);
+  }
+  throw new Error('Chrome CDP 未就绪');
+}
+
+const ws = new WebSocket(await findTarget());
+await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+
+let idc = 0;
+const pending = new Map();
+const consoleErrors = [];
+ws.onmessage = (evt) => {
+  const msg = JSON.parse(evt.data);
+  if (msg.id && pending.has(msg.id)) {
+    const { resolve, reject } = pending.get(msg.id);
+    pending.delete(msg.id);
+    msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
+  } else if (msg.method === 'Runtime.exceptionThrown') {
+    consoleErrors.push('exception: ' + (msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text));
+  } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+    consoleErrors.push('console.error: ' + msg.params.args.map(a => a.value ?? a.description ?? '').join(' '));
+  }
+};
+function send(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = ++idc;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evalJs(expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'eval error');
+  return r.result.value;
+}
+
+const results = [];
+function check(name, ok, detail = '') {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+}
+fs.mkdirSync(SHOTS, { recursive: true });
+async function shot(name) {
+  const { data } = await send('Page.captureScreenshot', { format: 'png' });
+  fs.writeFileSync(path.join(SHOTS, name), Buffer.from(data, 'base64'));
+}
+async function waitFor(expr, tries = 60, gap = 500) {
+  for (let i = 0; i < tries; i++) {
+    if (await evalJs(expr)) return true;
+    await sleep(gap);
+  }
+  return false;
+}
+
+try {
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+  await sleep(1500);
+
+  let deps = false;
+  for (let i = 0; i < 60; i++) {
+    deps = await evalJs(`Boolean(window.AIG && window.pdfjsLib && window.PDFLib && window.katex && window.html2canvas)`);
+    if (deps) break;
+    await sleep(500);
+  }
+  check('CDN 依赖与应用脚本加载', deps);
+  if (!deps) throw new Error('依赖未加载，终止');
+  await evalJs(`window.AIG.ai.ready.then(() => true)`);
+  const mode = await evalJs(`window.AIG.ai.mode()`);
+  console.log('模式: ' + mode);
+
+  if (mode === 'hosted') {
+    /* ---- 服务端鉴权负例（Node 侧，无 Cookie） ---- */
+    const noAuth = await fetch(`http://127.0.0.1:${PORT}/api/grader/models`);
+    check('未登录访问模型列表被拦截 (401)', noAuth.status === 401, 'HTTP ' + noAuth.status);
+    const noChat = await fetch(`http://127.0.0.1:${PORT}/api/grader/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    });
+    check('未登录调用批改被拦截 (401)', noChat.status === 401, 'HTTP ' + noChat.status);
+    const badLogin = await fetch(`http://127.0.0.1:${PORT}/api/grader/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Lawrence', password: 'wrong-password' })
+    });
+    check('错误密码被拒绝 (401)', badLogin.status === 401, 'HTTP ' + badLogin.status);
+
+    /* ---- 浏览器登录流程 ---- */
+    check('未登录时显示登录门', await evalJs(`!document.getElementById('loginOverlay').hidden`));
+    await shot('00-login.png');
+    const creds = JSON.parse(fs.readFileSync(path.join(ROOT, 'projects/AI_Grader/server/config.local.json'), 'utf8'));
+    await evalJs(`(() => {
+      document.getElementById('loginUser').value = ${JSON.stringify(creds.username)};
+      document.getElementById('loginPass').value = ${JSON.stringify(creds.password)};
+      document.getElementById('loginForm').requestSubmit();
+      return true;
+    })()`);
+    const loggedIn = await waitFor(`document.getElementById('loginOverlay').hidden && !document.getElementById('hostedBar').hidden`);
+    check('正确账号登录成功', loggedIn);
+    if (!loggedIn) throw new Error('登录失败，终止');
+    const modelsLoaded = await waitFor(`document.querySelectorAll('#modelOptions option').length > 0`);
+    const modelCount = await evalJs(`document.querySelectorAll('#modelOptions option').length`);
+    check('登录后自动拉取模型列表', modelsLoaded, modelCount + ' 个模型');
+    const modelVal = await evalJs(`document.getElementById('cfgModel').value`);
+    check('默认模型已填入', Boolean(modelVal), modelVal);
+  } else {
+    const localCfg = await evalJs(`(() => ({
+      has: window.AIG.ai.hasLocalDefaults(),
+      base: document.getElementById('cfgBase').value,
+      model: document.getElementById('cfgModel').value,
+      key: Boolean(document.getElementById('cfgKey').value)
+    }))()`);
+    if (localCfg.has) {
+      check('本地默认配置已自动载入', localCfg.base.includes('token-plan') && localCfg.key && Boolean(localCfg.model), localCfg.model);
+    }
+    check('同源 LLM 代理已启用', await evalJs(`window.AIG.ai.proxyAvailable()`) === true);
+  }
+
+  /* ---- 真实 API 连通（两种模式都测） ---- */
+  await evalJs(`document.getElementById('btnTestApi').click(); true`);
+  let apiMsg = '';
+  for (let i = 0; i < 60; i++) {
+    apiMsg = await evalJs(`document.getElementById('testApiMsg').textContent`);
+    if (/连接正常|失败/.test(apiMsg)) break;
+    await sleep(500);
+  }
+  check('真实 API 连通', /连接正常/.test(apiMsg), apiMsg.slice(0, 60));
+
+  /* ---- 设计探针（登录门关闭后） ---- */
+  const design = await evalJs(`(() => {
+    const cs = el => getComputedStyle(el);
+    const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const cta = [...document.querySelectorAll('button,a')].filter(el => visible(el) && cs(el).backgroundColor === 'rgb(228, 184, 99)');
+    const glass = [...document.querySelectorAll('.glass')].filter(visible);
+    const blur = el => parseFloat(((cs(el).backdropFilter || cs(el).webkitBackdropFilter || '').match(/blur\\(([^)]+)\\)/) || [])[1]) || 0;
+    const badGlass = glass.filter(el => blur(el) < 24).length;
+    return { ctaCount: cta.length, glassCount: glass.length, badGlass, orbs: document.querySelectorAll('.night-stage__orb').length };
+  })()`);
+  check('唯一实心香槟金 CTA', design.ctaCount === 1, `count=${design.ctaCount}`);
+  check('玻璃面板模糊 ≥24px', design.badGlass === 0, `glass=${design.glassCount}, bad=${design.badGlass}`);
+  check('光源层三光斑存在', design.orbs === 3);
+  await shot('01-top.png');
+
+  /* ---- 演示管线 ---- */
+  await evalJs(`document.getElementById('btnDemo').click(); true`);
+  let outcome = null;
+  for (let i = 0; i < 240; i++) {
+    outcome = await evalJs(`(() => {
+      const vis = id => getComputedStyle(document.getElementById(id)).display !== 'none';
+      if (vis('errorCard')) return { state: 'error', msg: document.getElementById('errorMsg').textContent };
+      if (vis('resultCard')) return { state: 'done' };
+      return { state: 'running', label: document.getElementById('progressLabel').textContent };
+    })()`);
+    if (outcome.state !== 'running') break;
+    await sleep(500);
+  }
+  check('演示管线跑通（无错误卡）', outcome?.state === 'done', outcome?.state === 'error' ? outcome.msg : outcome?.label);
+  if (outcome?.state !== 'done') throw new Error('管线未完成，终止');
+
+  await waitFor(`(() => {
+    const cells = [...document.querySelectorAll('#previewGrid .pv')];
+    return cells.length > 0 && cells.every(c => c.querySelector('img')?.naturalWidth > 0);
+  })()`);
+  const result = await evalJs(`(() => {
+    const cells = [...document.querySelectorAll('#previewGrid .pv')];
+    return {
+      rate: document.getElementById('rateNum').textContent,
+      earned: document.getElementById('scoreEarned').textContent,
+      total: document.getElementById('scoreTotal').textContent,
+      summary: document.getElementById('summaryText').textContent,
+      pages: cells.length,
+      sheets: cells.filter(c => c.classList.contains('sheet')).length,
+      imgsLoaded: cells.filter(c => c.querySelector('img')?.naturalWidth > 0).length,
+      log: document.getElementById('logBox').textContent
+    };
+  })()`);
+  check('得分率 85.7%（6/7）', result.rate === '85.7%' && result.earned === '6' && result.total === '7', `${result.rate} ${result.earned}/${result.total}`);
+  check('成品 4 页 = 2 原页 + 2 解析页', result.pages === 4 && result.sheets === 2, `pages=${result.pages}, sheets=${result.sheets}`);
+  check('成品预览全部渲染成功', result.pages > 0 && result.imgsLoaded === result.pages, `${result.imgsLoaded}/${result.pages}`);
+  check('评语含得分率且无 LaTeX 残留', result.summary.includes('得分率') && !result.summary.includes('$') && !result.summary.includes('\\'));
+  check('日志记录 6 个勾', /6 个勾/.test(result.log));
+
+  await evalJs(`window.scrollTo(0, document.getElementById('resultCard').offsetTop - 20); true`);
+  await sleep(600);
+  await shot('02-result.png');
+
+  await evalJs(`document.querySelector('#previewGrid .pv.sheet').click(); true`);
+  await sleep(1500);
+  const modal = await evalJs(`(() => {
+    const m = document.getElementById('pageModal');
+    const img = document.getElementById('modalImg');
+    return { open: m.classList.contains('show'), loaded: img.naturalWidth > 0, cap: document.getElementById('modalCap').textContent };
+  })()`);
+  check('解析页大图模态可用', modal.open && modal.loaded, modal.cap);
+  await shot('03-modal-sheet.png');
+  await evalJs(`document.getElementById('modalClose').click(); true`);
+
+  check('无页面 JS 异常', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
+} catch (e) {
+  check('冒烟流程异常', false, e.message);
+} finally {
+  ws.close();
+  chrome.kill();
+  server.close();
+  for (let i = 0; i < 5; i++) {
+    await sleep(600);
+    try { fs.rmSync(profile, { recursive: true, force: true }); break; }
+    catch { if (i === 4) console.log('（临时目录未清理：' + profile + '）'); }
+  }
+}
+
+const failed = results.filter(r => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} 通过；截图: ${SHOTS}`);
+process.exit(failed.length ? 1 : 0);

@@ -1,0 +1,10 @@
+{
+  "username": "YOUR_USERNAME",
+  "password": "YOUR_PASSWORD",
+  "apiKey": "sk-YOUR_API_KEY",
+  "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "secret": "RANDOM_64_CHAR_SESSION_SECRET",
+  "defaultModel": "qwen-vl-max",
+  "sessionTtlHours": 168,
+  "bind": ["127.0.0.1", "172.19.0.1"]
+}

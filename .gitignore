@@ -62,6 +62,10 @@ offline/
 projects/Scene_Splitter/backend/*.db
 projects/Scene_Splitter/backend/storage/
 
+# AI Grader 本地默认 API 配置（含密钥，只留本机，绝不入库/部署）
+projects/AI_Grader/js/config.local.json
+projects/AI_Grader/server/config.local.json
+
 # python caches
 __pycache__/
 .pytest_cache/

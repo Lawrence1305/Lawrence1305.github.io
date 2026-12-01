@@ -19,7 +19,8 @@ const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
 
 /** 只搬运该跑的东西：源码、数据与图片，跳过抓取缓存与依赖目录 */
 const SKIP_DIRS = new Set(['node_modules', '__pycache__', '.git', '.screenshots', '.venv', 'test_sample']);
-const SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db']);
+// config.local.json：AI Grader 的本地默认 API 配置（含密钥），只留本机，不进 dist
+const SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'config.local.json']);
 const TEXT_EXT = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.cjs', '.json', '.md', '.txt', '.svg', '.webmanifest']);
 const BIN_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.pdf', '.mp3', '.wav', '.m4a']);
 
