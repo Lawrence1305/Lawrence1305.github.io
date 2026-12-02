@@ -11,7 +11,7 @@
 
   /* ------------------------------------------------------------ 资源加载 */
   /** 构建版本戳，由 tools/version-assets.mjs 在每次构建后注入（勿手改这一行） */
-  const BUILD = "3c064e4d12";
+  const BUILD = "77a974998d";
   const cacheBust = (src) => (BUILD && src.startsWith('data/') && !src.includes('?') ? src + '?v=' + BUILD : src);
   const cache = {};
   function loadScript(src) {
@@ -364,6 +364,8 @@
 
   /* ============================================================ 真题库 */
   const bankState = { bid: null, unit: '', tier: '', year: '', q: '', limit: 60 };
+  /** 出题器最近一次生成的卷子，导出 PDF 时复用同一批题目 */
+  let LAST_DRILL = { bid: '', unit: '', n: 0, tier: '', sections: [] };
 
   async function vBank(bid, unit) {
     loading();
@@ -403,6 +405,9 @@
         <select class="chip" id="byear" aria-label="年份"><option value="">全部年份</option>${years.map((y) => `<option ${bankState.year === y ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>
         <select class="chip" id="btier" aria-label="层级"><option value="">全部层级</option>${tiers.map((t) => `<option ${bankState.tier === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
         <button class="chip" id="bclear">清除筛选</button>
+        <span class="sp"></span>
+        <label class="chip">导出版本 <select class="chip" id="bver" aria-label="导出版本"><option value="student" selected>学生版（不含答案）</option><option value="teacher">教师版（含评分点）</option></select></label>
+        <button class="chip acc" id="bexp" title="把当前筛选出的这批题生成 A4 打印稿">导出 PDF</button>
         <span class="note" style="margin:0">命中 <b id="bhit">${num(filtered.length)}</b> 题</span>
        </div>
        <div id="qlist">${renderQs(filtered.slice(0, bankState.limit), filtered.length)}</div>`,
@@ -414,6 +419,7 @@
     $('#byear').addEventListener('change', (e) => { bankState.year = e.target.value; rerun(); });
     $('#btier').addEventListener('change', (e) => { bankState.tier = e.target.value; rerun(); });
     $('#bclear').addEventListener('click', () => { Object.assign(bankState, { unit: '', tier: '', year: '', q: '' }); location.hash = `#/bank/${bid}`; });
+    $('#bexp').addEventListener('click', () => exportBank($('#bver').value));
   }
 
   const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -542,10 +548,15 @@
          <label class="chip">题量/方法 <select class="chip" id="dn" aria-label="每题量"><option>3</option><option selected>5</option><option>8</option><option>12</option></select></label>
          <label class="chip">层级 <select class="chip" id="dt" aria-label="层级"><option value="core" selected>核心 core</option><option value="plus">加强 plus</option></select></label>
          <button class="chip" id="dre">重新生成</button>
+         <span class="sp"></span>
+         <label class="chip">导出版本 <select class="chip" id="dver" aria-label="导出版本"><option value="student" selected>学生版（不含答案）</option><option value="teacher">教师版（含答案与解法）</option></select></label>
+         <button class="chip acc" id="dexp" title="生成 A4 打印稿并调起浏览器「另存为 PDF」">导出 PDF</button>
        </div>
        <div id="dout"></div>`, 'subjects');
     const draw = () => {
       const n = Number($('#dn').value), tier = $('#dt').value;
+      /* 记下这一批生成的题目：导出 PDF 必须出同一份卷子，而不是重新随机一遍 */
+      LAST_DRILL = { bid, unit: unit || '', n, tier, sections: [] };
       $('#dout').innerHTML = keys.map((k) => {
         const d = SD[k];
         const gs = tier === 'plus' && (d.plusGens || []).length ? d.plusGens : (d.gens || []);
@@ -556,6 +567,11 @@
           let it; try { it = gs[i % gs.length](rng(seed)); } catch (e) { continue; }
           items.push(it);
         }
+        LAST_DRILL.sections.push({
+          head: k,
+          meta: [d.core && ('核心 ' + d.core), d.plus && ('加强 ' + d.plus), d.pace && (d.pace + 's/题')].filter(Boolean).join(' · '),
+          items,
+        });
         return `<h3>${esc(k)} <span class="pill">核心 ${d.core || '—'}</span>${d.plus ? `<span class="pill">加强 ${d.plus}</span>` : ''}${d.pace ? `<span class="pill">${d.pace}s/题</span>` : ''}</h3>` +
           items.map((it, i) => drillCard(k, i, it)).join('');
       }).join('');
@@ -563,6 +579,7 @@
     };
     ['dn', 'dt'].forEach((id) => $('#' + id).addEventListener('change', draw));
     $('#dre').addEventListener('click', draw);
+    $('#dexp').addEventListener('click', () => exportDrills($('#dver').value));
     draw();
   }
   function drillCard(k, i, it) {
@@ -582,6 +599,126 @@
       inp.classList.toggle('ok', ok); inp.classList.toggle('no', !ok && !!inp.value);
     });
   };
+
+  /* ============================================================ 导出 PDF
+     走浏览器打印生成 A4：公式是 KaTeX 真排版、题图是原图，不截屏、不引入 jsPDF。
+     学生版整份不含任何答案；教师版在学生卷之后追加「答案与解析」分页。 */
+  const pad2 = (x) => String(x).padStart(2, '0');
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+  function toast(msg) {
+    let t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove('on'), 3200);
+  }
+
+  async function printSheet(o) {
+    let holder = document.getElementById('sheet');
+    if (!holder) { holder = document.createElement('div'); holder.id = 'sheet'; document.body.appendChild(holder); }
+    let no = 0;
+    const secs = (o.sections || []).map((s) =>
+      `<section class="sh-sec">${s.head ? '<h2>' + esc(s.head) + (s.meta ? '<small>' + esc(s.meta) + '</small>' : '') + '</h2>' : ''}` +
+      (s.items || []).map((it) => { no += 1; return '<article class="sh-it"><div class="sh-no">' + no + '</div><div class="sh-bd">' + it + '</div></article>'; }).join('') +
+      '</section>').join('');
+    const ans = (o.answers && o.answers.length)
+      ? '<section class="sh-sec sh-ans"><h2>答案与解析<small>对应前面 ' + o.answers.length + ' 题</small></h2>' +
+      o.answers.map((a, i) => '<article class="sh-it"><div class="sh-no">' + (i + 1) + '</div><div class="sh-bd">' + a + '</div></article>').join('') +
+      '</section>' : '';
+    holder.innerHTML =
+      '<header class="sh-hd"><div class="sh-brand">星图题库 · A LEVEL TOOLBOX</div><h1>' + esc(o.title) + '</h1>' +
+      '<div class="sh-tag">' + esc(o.subtitle || '') + '</div>' +
+      '<div class="sh-fill"><span>姓名 ____________</span><span>班级 ____________</span><span>日期 ' + esc(o.date || today()) + '</span><span>得分 ______</span></div></header>' +
+      secs + ans +
+      '<footer class="sh-ft">' + esc(o.footer || ('生成于 ' + today() + ' · ' + (o.answers && o.answers.length ? '教师版（含答案）' : '学生版（不含答案）'))) + '</footer>';
+    /* 关键：容器若是 display:none，Chrome 不会去取里面的 loading=lazy 图片
+       （实测 74 张只到 4 张，打印稿大面积留白）。准备阶段把它移出视口但保持可见。 */
+    holder.classList.add('prepping');
+    $$('#sheet img', holder).forEach((im) => { im.loading = 'eager'; });
+    math(holder);
+    /* 题图没加载完就打印会留空白块。按张数给等待预算，并把进度反馈出去，
+       不然用户只看到「打印框怎么半天不出来」。 */
+    const pend = $$('#sheet img', holder).filter((im) => !(im.complete && im.naturalWidth));
+    if (pend.length) toast(`正在载入 ${pend.length} 张题图…`);
+    const budget = Math.min(30000, 2500 + pend.length * 220);
+    await Promise.race([
+      Promise.all(pend.map((im) => new Promise((r) => { im.onload = im.onerror = r; }))),
+      new Promise((r) => setTimeout(r, budget)),
+    ]);
+    const late = pend.filter((im) => !(im.complete && im.naturalWidth)).length;
+    if (late) toast(`${late}/${pend.length} 张题图未就绪，打印稿可能留白；稍后再导出一次即可`);
+    else if (pend.length) toast('题图就绪，正在打开打印稿…');
+    const oldTitle = document.title;
+    document.title = o.file || o.title;          // 浏览器用页面标题当 PDF 文件名
+    document.body.classList.add('printing');
+    await new Promise((r) => setTimeout(r, 150));
+    const restore = () => {
+      document.body.classList.remove('printing');
+      holder.classList.remove('prepping');
+      document.title = oldTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    window.print();
+    setTimeout(restore, 120000);                 // 个别内核不触发 afterprint，兜底复原
+  }
+
+  /** 学生卷上的一道题：题干 + 留空的作答线（不是屏幕上的 input） */
+  function drillBody(it) {
+    const bl = (it.blanks || []).map((b, j) =>
+      `<span class="sh-blank">${raw(b.label || '(' + (j + 1) + ')')}<i>____________</i></span>`).join('');
+    return `<div class="prose">${raw(it.prompt || it.q || '')}</div>` + (bl ? `<div class="sh-blanks">${bl}</div>` : '');
+  }
+  /** 教师卷的答案项：填空答案 + 分步解法 */
+  function drillAnswer(it) {
+    const bl = (it.blanks || []).map((b, j) =>
+      `<span class="sh-ansk">${raw(b.label || '(' + (j + 1) + ')')} = </span><b>${raw(b.ans)}</b>`).join('　');
+    const st = (it.steps || []).length
+      ? `<ol class="sh-steps">${it.steps.map((s) => `<li class="prose">${raw(s)}</li>`).join('')}</ol>` : '';
+    return (bl ? `<div class="sh-ansline">${bl}</div>` : '') + st || '<span class="sh-na">该生成器未提供答案</span>';
+  }
+
+  function exportDrills(version) {
+    const d = LAST_DRILL;
+    const total = (d.sections || []).reduce((a, s) => a + s.items.length, 0);
+    if (!total) return toast('还没有题目，先点「重新生成」');
+    const sections = d.sections.map((s) => ({ head: s.head, meta: s.meta, items: s.items.map(drillBody) }));
+    const answers = version === 'teacher' ? d.sections.flatMap((s) => s.items.map(drillAnswer)) : [];
+    printSheet({
+      title: `${d.bid} ${d.unit || '全部单元'} · 基础训练`,
+      subtitle: `${total} 题 · 每方法 ${d.n} 题 · ${d.tier === 'plus' ? '加强层' : '核心层'}`,
+      sections, answers,
+      file: `星图出题_${d.bid}_${d.unit || 'all'}_${version === 'teacher' ? '教师版' : '学生版'}_${today()}`,
+    });
+  }
+
+  /** 真题库导出：拿当前筛选并已渲染的这批题，复用 DOM 保证与页面所见一致 */
+  function exportBank(version) {
+    const cards = $$('#view article.item');
+    if (!cards.length) return toast('当前列表为空，先放宽筛选条件');
+    if (cards.length > 80) return toast(`一次最多导出 ${cards.length > 80 ? '80' : cards.length} 题（当前 ${cards.length}），请用单元/年份缩小范围`);
+    const head = `${bankState.bid}${bankState.unit ? ' · ' + bankState.unit : ''} 真题选编`;
+    const items = [], answers = [];
+    cards.forEach((c) => {
+      const clone = c.cloneNode(true);
+      $$('details.ans', clone).forEach((x) => x.remove());
+      $$('button', clone).forEach((x) => x.remove());
+      items.push(clone.innerHTML);
+      if (version === 'teacher') {
+        const box = document.createElement('div');
+        $$('details.ans', c).forEach((dt) => {
+          const n = dt.cloneNode(true); n.open = true; box.appendChild(n);
+        });
+        answers.push(box.innerHTML || '<span class="sh-na">该题无展开答案，见评分方案 PDF</span>');
+      }
+    });
+    printSheet({
+      title: head,
+      subtitle: `${items.length} 题${bankState.q ? ' · 筛选「' + bankState.q + '」' : ''}${bankState.year ? ' · ' + bankState.year : ''}`,
+      sections: [{ head: '', meta: '', items }],
+      answers: version === 'teacher' ? answers : [],
+      file: `星图真题_${bankState.bid}${bankState.unit ? '_' + bankState.unit : ''}_${version === 'teacher' ? '教师版' : '学生版'}_${today()}`,
+    });
+  }
 
   /* ============================================================ 电子宝典 */
   async function vBooks() {

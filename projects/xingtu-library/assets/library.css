@@ -3,6 +3,9 @@
    玻璃没有自己的颜色：面板只借用、弯曲、柔化背后的光。
    ========================================================================== */
 :root {
+  /* 关键：不设 dark 的话原生 <select> 弹层会用浅色 UI 配色，
+     配上我们浅色文字就变成白底白字，选项完全看不见 */
+  color-scheme: dark;
   --night-deep: #060a13;
   --night: #0b1322;
   --night-steel: #16233a;
@@ -33,6 +36,7 @@
 }
 
 * { box-sizing: border-box; }
+html { background: var(--night-deep); }   /*  overscroll / 文档底部不再露出灰白 */
 html, body { margin: 0; padding: 0; }
 body {
   background: var(--night-deep);
@@ -42,19 +46,22 @@ body {
   min-height: 100vh;
 }
 
-/* 固定光源层：玻璃之所以是玻璃，全靠背后的这道光 */
+/* 固定光源层：玻璃之所以是玻璃，全靠背后的这道光。
+   光只放在上方（月光钢 + 香槟），底部收暗——原来在 92% 高度还有一团蓝色辉光，
+   加上下面的点阵混合，页面底部会被整体抬成灰色。 */
 #stage {
   position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background:
-    radial-gradient(58% 44% at 12% 6%, rgba(124, 156, 196, .26), transparent 62%),
-    radial-gradient(46% 38% at 88% 12%, rgba(228, 184, 99, .14), transparent 60%),
-    radial-gradient(70% 55% at 72% 92%, rgba(51, 81, 122, .3), transparent 65%),
-    linear-gradient(180deg, var(--night-deep), #070d18 55%, var(--night-deep));
+    radial-gradient(58% 44% at 12% 4%, rgba(124, 156, 196, .22), transparent 62%),
+    radial-gradient(46% 38% at 88% 10%, rgba(228, 184, 99, .12), transparent 60%),
+    linear-gradient(180deg, var(--night-deep) 0%, #070d18 38%, var(--night-deep) 76%, #04070e 100%);
 }
+/* 点阵只留极淡纹理：3px 密点配 overlay 混合等于给全屏加一层灰膜，
+   暗部（尤其页面底部）被抬得最明显，所以去掉混合模式并放大间距。 */
 #stage::after {
-  content: ''; position: absolute; inset: 0; opacity: .5;
-  background-image: radial-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px);
-  background-size: 3px 3px; mix-blend-mode: overlay;
+  content: ''; position: absolute; inset: 0; opacity: .16;
+  background-image: radial-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px);
+  background-size: 4px 4px;
 }
 
 /* ---------------------------------------------------------------- 玻璃基元 */
@@ -159,7 +166,71 @@ h3 { font-size: 16.5px; font-weight: 600; margin: 20px 0 8px; }
 .pill.warn { color: var(--warn); border-color: rgba(240, 163, 94, .3); }
 
 /* 工具条 */
+/* 卡中卡不再叠第二层玻璃：一页里最多 63 个 .glass，每层 8% 白 + 40px 模糊，
+   叠加起来会把暗背景洗成灰白，长列表也明显掉帧。外层 .page 负责玻璃质感，
+   内层用半实心暗面，边框与阴影保留，层次靠这两样。 */
+.page .item, .page .drill, .page .sec, .page .card, .page .rowcard {
+  background: rgba(9, 15, 26, .58);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+/* 上面这条特异性高于 .card:hover，会把悬停提亮吃掉，所以在这里显式补回 */
+.page .card:hover, .page .item:hover { background: rgba(20, 30, 47, .72); border-color: var(--glass-border-strong); }
+
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 18px; }
+.bar .sp { flex: 1; }
+button.chip.acc { background-color: rgba(228, 184, 99, .15); color: var(--champagne); border-color: rgba(228, 184, 99, .42); }
+button.chip.acc:hover { background-color: rgba(228, 184, 99, .26); }
+
+/* ---------------------------------------------------------------- 导出 PDF（A4 打印稿）
+   屏幕上不显示，只在打印时接管整页。 */
+#sheet { display: none; }
+/* 准备阶段移出视口但保持可见，否则懒加载图片不会发起请求，打印稿会大面积留白 */
+#sheet.prepping { display: block; position: fixed; left: -20000px; top: 0; width: 210mm; pointer-events: none; }
+#toast { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%) translateY(12px); z-index: 40;
+  background: #0d1725; border: 1px solid var(--glass-border-strong); color: var(--text);
+  padding: 10px 16px; border-radius: 999px; font-size: 13px; opacity: 0; pointer-events: none;
+  transition: opacity .3s var(--ease), transform .3s var(--ease); }
+#toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media print {
+  @page { size: A4; margin: 14mm 15mm; }
+  html, body { background: #fff !important; }
+  #stage, .top, .shell, #toast { display: none !important; }
+  body.printing #sheet { display: block; }
+  /* 准备态用的 left:-20000px 必须在这里复位，否则打印出来是空白页 */
+  #sheet, #sheet.prepping { position: static !important; left: auto !important; top: auto !important; width: auto !important; pointer-events: auto; }
+
+  /* 克隆进来的题目带着暗色主题的浅字，必须整体翻成黑字，否则白纸上看不见 */
+  #sheet, #sheet * { color: #000 !important; border-color: #9a9a9a !important; }
+  #sheet .glass, #sheet .item, #sheet .drill, #sheet .sec { background: #fff !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; }
+  #sheet .pill, #sheet .chip { background: #fff !important; border: 1px solid #bbb !important; color: #444 !important; padding: 1px 6px; font-size: 8.5pt; }
+  #sheet img { max-width: 88mm; background: #fff; }
+  #sheet details > summary { display: none; }   /* 打印时不需要「展开」这个动作 */
+  #sheet .bar, #sheet button, #sheet input { display: none !important; }
+
+  #sheet { font: 400 10.5pt/1.6 "Times New Roman", "Noto Serif SC", serif; }
+  #sheet .sh-hd { border-bottom: 1.2pt solid #000; padding-bottom: 7pt; margin-bottom: 11pt; }
+  #sheet .sh-brand { font-size: 8pt; letter-spacing: .14em; text-transform: uppercase; color: #555 !important; }
+  #sheet .sh-hd h1 { font-size: 15pt; margin: 5pt 0 3pt; font-weight: 700; }
+  #sheet .sh-tag { font-size: 9.5pt; color: #444 !important; }
+  #sheet .sh-fill { display: flex; flex-wrap: wrap; gap: 14pt; font-size: 9.5pt; margin-top: 7pt; color: #333 !important; }
+  #sheet .sh-sec { margin: 0 0 10pt; }
+  #sheet .sh-sec > h2 { font-size: 11.5pt; margin: 12pt 0 6pt; padding-bottom: 3pt; border-bottom: .6pt solid #999; break-after: avoid; page-break-after: avoid; }
+  #sheet .sh-sec > h2 small { font-weight: 400; font-size: 8.5pt; color: #555 !important; margin-left: 8pt; }
+  #sheet .sh-it { display: flex; gap: 8pt; margin: 0 0 9pt; break-inside: avoid; page-break-inside: avoid; }
+  #sheet .sh-no { flex: 0 0 18pt; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #sheet .sh-bd { flex: 1; min-width: 0; }
+  #sheet .sh-blanks { display: flex; flex-wrap: wrap; gap: 6pt 16pt; margin-top: 4pt; }
+  #sheet .sh-blank { font-size: 10pt; }
+  #sheet .sh-blank i { font-style: normal; letter-spacing: .5pt; margin-left: 4pt; }
+  #sheet .sh-ans { break-before: page; page-break-before: always; }
+  #sheet .sh-ansline { margin-bottom: 3pt; }
+  #sheet .sh-ansk { color: #333 !important; }
+  #sheet .sh-steps { margin: 3pt 0 0 16pt; padding: 0; font-size: 9.5pt; }
+  #sheet .sh-steps li { margin-bottom: 2pt; }
+  #sheet .sh-na { color: #777 !important; font-style: italic; }
+  #sheet .sh-ft { margin-top: 12pt; border-top: .6pt solid #999; padding-top: 5pt; font-size: 8pt; color: #666 !important; }
+}
 .chip {
   padding: 6px 12px; border-radius: 999px; border: 1px solid var(--glass-border);
   background: var(--glass-soft); color: var(--muted); font-size: 12.5px; cursor: pointer;
@@ -171,7 +242,18 @@ h3 { font-size: 16.5px; font-weight: 600; margin: 20px 0 8px; }
 .chip:focus-visible, .card:focus-visible, .home-link:focus-visible, .nav-i:focus-visible, a:focus-visible {
   outline: 2px solid var(--moonlight); outline-offset: 2px;
 }
-select.chip { padding-right: 26px; appearance: none; }
+/* 下拉框：必须给实心底色。半透明白叠在深色页面上会发灰，浅色文字压不住；
+   弹层里的 option 浏览器只认显式声明的 background-color/color。 */
+select.chip {
+  padding-right: 28px; appearance: none; -webkit-appearance: none;
+  background-color: #0d1725; color: var(--ink);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' fill='none' stroke='%239fb3cd' stroke-width='1.6' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+select.chip option { background-color: #0d1725; color: var(--ink); }
+select.chip option:checked { background-color: #1b2b40; color: var(--champagne); }
+select.chip:hover { background-color: #122033; }
+select.chip:focus-visible { outline: 2px solid var(--champagne-soft); outline-offset: 2px; }
 
 /* 题目/条目 */
 .item { padding: 18px 20px; border-radius: var(--r); margin-bottom: 12px; }
