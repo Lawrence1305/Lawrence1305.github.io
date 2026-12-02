@@ -11,7 +11,7 @@
 
   /* ------------------------------------------------------------ 资源加载 */
   /** 构建版本戳，由 tools/version-assets.mjs 在每次构建后注入（勿手改这一行） */
-  const BUILD = "77a974998d";
+  const BUILD = "f4787b01d6";
   const cacheBust = (src) => (BUILD && src.startsWith('data/') && !src.includes('?') ? src + '?v=' + BUILD : src);
   const cache = {};
   function loadScript(src) {
@@ -702,6 +702,10 @@
       const clone = c.cloneNode(true);
       $$('details.ans', clone).forEach((x) => x.remove());
       $$('button', clone).forEach((x) => x.remove());
+      /* 学生版必须连「评分方案 PDF」这个入口一起摘掉，否则打印稿等于告诉学生答案在哪 */
+      if (version !== 'teacher') {
+        $$('a', clone).forEach((a) => { if (/评分方案|mark ?scheme|MS_/i.test(a.textContent + ' ' + (a.getAttribute('href') || ''))) a.remove(); });
+      }
       items.push(clone.innerHTML);
       if (version === 'teacher') {
         const box = document.createElement('div');

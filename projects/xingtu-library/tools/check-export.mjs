@@ -62,6 +62,7 @@ async function exportSheet(hash, verSel, btnSel, label) {
       const sh = document.getElementById('sheet');
       if (!sh) return JSON.stringify({ err: 'no #sheet' });
       const txt = sh.innerText || '';
+      const msLinks = [...sh.querySelectorAll('a')].filter(a => /评分方案|mark ?scheme|MS_/i.test((a.textContent||'') + ' ' + (a.getAttribute('href')||''))).length;
       return JSON.stringify({
         printed: window.__prints.length, title: window.__prints[0] || null,
         sections: sh.querySelectorAll('.sh-sec').length,
@@ -74,10 +75,16 @@ async function exportSheet(hash, verSel, btnSel, label) {
         imgs: sh.querySelectorAll('img').length,
         imgsLoaded: [...sh.querySelectorAll('img')].filter(i => i.complete && i.naturalWidth > 0).length,
         blanks: sh.querySelectorAll('.sh-blank').length,
-        leakAnswer: /分步解法|答案与解析|<ol class="sh-steps"/.test(txt),
+        msLinks: msLinks,
+        leakAnswer: /分步解法|答案与解析|官方评分点/.test(txt),
         hasFillLine: /姓名|班级/.test(txt),
         textLen: txt.length,
       });`);
+    console.log(`\n--- ${label} / ${v} ---`);
+    console.log(' ', JSON.stringify(out[v]));
+    if (v === 'student' && (out[v].ansBlock || out[v].leakAnswer || out[v].msLinks > 0 || out[v].ansItems > 0)) {
+      console.log('  ✗ 学生版存在答案泄漏');
+    }
     console.log(`\n--- ${label} / ${v} ---`);
     console.log(' ', JSON.stringify(out[v]));
   }
@@ -111,11 +118,15 @@ const sel = await ev(`const s = document.querySelector('select');
 console.log('\n=== 修好的下拉框（页面实测）===');
 console.log(' ', JSON.stringify(sel));
 
-const ok = d.student && d.teacher &&
-  d.student.ansBlock === false && d.student.printed === 1 && d.student.items > 0 &&
-  d.teacher.ansBlock === true && d.teacher.ansItems === d.teacher.qItems &&
-  b.student && b.teacher && b.student.items > 0 && b.teacher.ansItems === b.teacher.qItems;
-console.log('\n结论:', ok ? '✓ 学生版无答案、教师版答案数量对齐、导出均触发打印' : '✗ 有问题，见上');
+const cleanStudent = (x) => x && x.printed === 1 && x.ansBlock === false && x.ansItems === 0
+  && x.items > 0 && !x.leakAnswer && x.msLinks === 0;
+const ok = cleanStudent(d.student) && cleanStudent(b.student)
+  && d.teacher && d.teacher.ansBlock && d.teacher.ansItems === d.teacher.qItems
+  && b.teacher && b.teacher.ansBlock && b.teacher.ansItems === b.teacher.qItems
+  && b.student.imgsLoaded === b.student.imgs;
+console.log('\n结论:', ok
+  ? '✓ 学生版无答案且不含评分方案入口；教师版答案与题数一一对应；打印稿题图全部就绪'
+  : '✗ 有问题，见上方各表');
 await send('Target.closeTarget', { targetId }).catch(() => {});
 try { ws.close(); } catch (e) {}
 process.exit(ok ? 0 : 1);
