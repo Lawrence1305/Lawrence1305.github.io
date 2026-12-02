@@ -11,7 +11,7 @@
 
   /* ------------------------------------------------------------ 资源加载 */
   /** 构建版本戳，由 tools/version-assets.mjs 在每次构建后注入（勿手改这一行） */
-  const BUILD = "f4787b01d6";
+  const BUILD = "5d5f7ef8a1";
   const cacheBust = (src) => (BUILD && src.startsWith('data/') && !src.includes('?') ? src + '?v=' + BUILD : src);
   const cache = {};
   function loadScript(src) {

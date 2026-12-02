@@ -202,8 +202,13 @@ button.chip.acc:hover { background-color: rgba(228, 184, 99, .26); }
 
   /* 克隆进来的题目带着暗色主题的浅字，必须整体翻成黑字，否则白纸上看不见 */
   #sheet, #sheet * { color: #000 !important; border-color: #9a9a9a !important; }
-  #sheet .glass, #sheet .item, #sheet .drill, #sheet .sec { background: #fff !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; }
-  #sheet .pill, #sheet .chip { background: #fff !important; border: 1px solid #bbb !important; color: #444 !important; padding: 1px 6px; font-size: 8.5pt; }
+  /* 背景与阴影一律清空：暗色主题的深色面板（实测 details.ans 是 rgba(11,19,34,.55)，
+     亮度 18）勾上「背景图形」就会整块印成黑框。逐个类名点名会漏，这里一次性兜住。 */
+  #sheet, #sheet * { background: transparent !important; box-shadow: none !important;
+    text-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  #sheet img { background: #fff !important; }          /* 扫描件留白底，边缘不发灰 */
+  #sheet .glass, #sheet .item, #sheet .drill, #sheet .sec { border: 0 !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; }
+  #sheet .pill, #sheet .chip { border: 1px solid #bbb !important; color: #444 !important; padding: 1px 6px; font-size: 8.5pt; }
   #sheet img { max-width: 88mm; background: #fff; }
   #sheet details > summary { display: none; }   /* 打印时不需要「展开」这个动作 */
   #sheet .bar, #sheet button, #sheet input { display: none !important; }
