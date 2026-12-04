@@ -181,6 +181,76 @@
     return { bytes: bytes, layout: layout, pageCount: doc.getPageCount() };
   }
 
+  /* ---------------- 图片输入：批量图片 → 逐页 PDF ---------------- */
+
+  /** 解码任意浏览器支持的图片（jpg/png/webp/gif/bmp…）为 {canvas,w,h} */
+  function decodeImage(bytes, mime) {
+    return new Promise(function (resolve, reject) {
+      var blob = new Blob([bytes], { type: mime || 'image/png' });
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) { reject(new Error('图片尺寸无效')); return; }
+        // 长边压到 2400px：保证批改渲染清晰，同时控制体积
+        var k = Math.min(1, 2400 / Math.max(w, h));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * k);
+        canvas.height = Math.round(h * k);
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height); // 透明底铺白，避免 JPEG 黑底
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('图片解码失败（格式不支持或文件损坏）'));
+      };
+      img.src = url;
+    });
+  }
+
+  function dataUrlToBytes(dataUrl) {
+    var b64 = dataUrl.split(',')[1];
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /** 文件名自然排序：IMG_2 < IMG_10，页序符合直觉 */
+  function naturalCompare(a, b) {
+    return String(a).localeCompare(String(b), 'zh-CN', { numeric: true, sensitivity: 'base' });
+  }
+
+  /**
+   * 把批量图片合成 PDF：一张图一页，页面宽高比跟随图片（A4 宽）。
+   * files: File[]（已按自然序排好）。返回 { bytes, name }。
+   */
+  async function imagesToPdf(files, onProgress) {
+    var doc = await PDFLib.PDFDocument.create();
+    var PAGE_W = 595.28;
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      var bytes = await f.arrayBuffer();
+      var canvas = await decodeImage(bytes, f.type);
+      var jpeg = dataUrlToBytes(canvas.toDataURL('image/jpeg', 0.9));
+      canvas.width = 0; canvas.height = 0;
+      var img = await doc.embedJpg(jpeg);
+      var pageH = PAGE_W * img.height / img.width;
+      var page = doc.addPage([PAGE_W, pageH]);
+      page.drawImage(img, { x: 0, y: 0, width: PAGE_W, height: pageH });
+      if (onProgress) onProgress(i + 1, files.length);
+    }
+    doc.setTitle('图片作答（' + files.length + ' 张）');
+    doc.setProducer('AI Grader (pdf-lib)');
+    var out = await doc.save();
+    var base = String(files[0].name || '图片').replace(/\.[^.]+$/, '');
+    return { bytes: out, name: base + (files.length > 1 ? '_等' + files.length + '张图片' : '') + '.pdf' };
+  }
+
   /* ---------------- 演示模式：不调用 API ---------------- */
 
   /** 生成一份两页的演示作答 PDF（印刷体样本） */
@@ -262,6 +332,8 @@
     renderPdfToImages: renderPdfToImages,
     annotateOriginal: annotateOriginal,
     insertSheetsAndSave: insertSheetsAndSave,
+    imagesToPdf: imagesToPdf,
+    naturalCompare: naturalCompare,
     makeDemoPdf: makeDemoPdf,
     demoGrading: demoGrading
   };

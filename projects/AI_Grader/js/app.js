@@ -284,10 +284,15 @@
     refreshStartState();
   }
 
+  var MAX_IMAGES = 60;
+  var MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+
+  function isPdfFile(f) { return f.type === 'application/pdf' || /\.pdf$/i.test(f.name); }
+  function isImageFile(f) {
+    return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name);
+  }
+
   async function handleFile(kind, file) {
-    if (!file) return;
-    var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-    if (!isPdf) { toast('请上传 PDF 文件'); return; }
     if (file.size > 50 * 1024 * 1024) { toast('文件超过 50MB 限制'); return; }
     try {
       var bytes = await file.arrayBuffer();
@@ -302,6 +307,44 @@
     refreshStartState();
   }
 
+  /** 批量图片：自然排序 → 合成逐页 PDF → 与 PDF 输入走同一条管线 */
+  async function handleImages(kind, files) {
+    if (files.length > MAX_IMAGES) { toast('一次最多 ' + MAX_IMAGES + ' 张图片'); return; }
+    var tooBig = files.filter(function (f) { return f.size > MAX_IMAGE_BYTES; });
+    if (tooBig.length) { toast('图片 ' + tooBig[0].name + ' 超过 20MB'); return; }
+    files = files.slice().sort(function (a, b) { return AIG.pdfio.naturalCompare(a.name, b.name); });
+    var totalSize = files.reduce(function (s, f) { return s + f.size; }, 0);
+    toast('正在合成 ' + files.length + ' 张图片…');
+    log('图片输入：' + files.length + ' 张，按文件名自然排序合成 PDF…');
+    try {
+      var made = await AIG.pdfio.imagesToPdf(files, function (i, n) {
+        if (i % 5 === 0 || i === n) log('图片合成进度 ' + i + ' / ' + n);
+      });
+      var rendered = await AIG.pdfio.renderPdfToImages(made.bytes, 640);
+      state[kind] = { bytes: made.bytes, name: made.name, previewImages: rendered.images, fromImages: true };
+      showFileInfo(kind, made.name, files.length + ' 张图片 · ' + fmtSize(totalSize), rendered.images);
+      log('已加载' + (kind === 'answer' ? '作答' : '参考答案') + '图片：' + files.length + ' 张 → ' + rendered.images.length + ' 页。');
+    } catch (e) {
+      toast('图片处理失败');
+      showError('图片处理失败：' + (e && e.message ? e.message : e));
+    }
+    refreshStartState();
+  }
+
+  /** 统一入口：单份 PDF 或批量图片；两者混传/多份 PDF 给出明确提示 */
+  async function handleFiles(kind, fileList) {
+    var files = Array.from(fileList || []);
+    if (!files.length) return;
+    var pdfs = files.filter(isPdfFile);
+    var imgs = files.filter(isImageFile);
+    var other = files.length - pdfs.length - imgs.length;
+    if (other > 0) { toast('仅支持 PDF 或图片（JPG/PNG/WebP 等）'); return; }
+    if (pdfs.length && imgs.length) { toast('PDF 与图片请分开上传（一次只用一种形式）'); return; }
+    if (pdfs.length > 1) { toast('一次只能上传一份 PDF'); return; }
+    if (pdfs.length === 1) { await handleFile(kind, pdfs[0]); return; }
+    await handleImages(kind, imgs);
+  }
+
   function wireUpload(kind, dropId, inputId) {
     var drop = $(dropId);
     var input = $(inputId);
@@ -309,7 +352,10 @@
     drop.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
     });
-    input.addEventListener('change', function () { handleFile(kind, input.files[0]); });
+    input.addEventListener('change', function () {
+      handleFiles(kind, input.files);
+      input.value = ''; // 允许重复选择同一批文件
+    });
     ['dragenter', 'dragover'].forEach(function (ev) {
       drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('dragover'); });
     });
@@ -317,8 +363,7 @@
       drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('dragover'); });
     });
     drop.addEventListener('drop', function (e) {
-      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      handleFile(kind, f);
+      handleFiles(kind, e.dataTransfer && e.dataTransfer.files);
     });
   }
 
@@ -330,6 +375,7 @@
     if (!AIG.ai.hosted()) AIG.ai.saveConfig(cfg);
     setBusy(true);
     $('resultCard').style.display = 'none';
+    $('previewGrid').innerHTML = ''; // 清掉上一轮预览，避免新旧结果混淆
     $('errorCard').style.display = 'none';
     $('progressCard').style.display = 'block';
     $('logBox').textContent = '';

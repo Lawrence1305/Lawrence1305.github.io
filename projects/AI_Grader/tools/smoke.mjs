@@ -223,6 +223,87 @@ try {
   check('光源层三光斑存在', design.orbs === 3);
   await shot('01-top.png');
 
+  /* ---- 批量图片上传：3 张乱序命名图片 → 自然排序合成 3 页 PDF ---- */
+  await evalJs(`(async () => {
+    function makeImage(label, w, h) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#111'; ctx.font = 'bold 120px sans-serif';
+      ctx.fillText(label, 60, 180);
+      return new Promise(res => c.toBlob(b => res(b), 'image/png'));
+    }
+    const names = ['IMG_10.png', 'IMG_2.png', 'IMG_1.png'];
+    const dt = new DataTransfer();
+    for (const n of names) {
+      const blob = await makeImage(n, 800, 1100);
+      dt.items.add(new File([blob], n, { type: 'image/png' }));
+    }
+    const input = document.getElementById('fileAnswer');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+    return true;
+  })()`);
+  const imgReady = await waitFor(`(() => {
+    const info = document.getElementById('infoAnswer');
+    return info.classList.contains('show') && document.querySelectorAll('#thumbsAnswer img').length === 3;
+  })()`);
+  check('批量图片合成 3 页并显示预览', imgReady);
+  const imgMeta = await evalJs(`(() => ({
+    name: document.querySelector('#infoAnswer .name').textContent,
+    meta: document.querySelector('#infoAnswer .meta').textContent,
+    thumbsLoaded: [...document.querySelectorAll('#thumbsAnswer img')].every(i => i.naturalWidth > 0)
+  }))()`);
+  check('图片作答命名与计数正确', /等3张图片\.pdf$/.test(imgMeta.name) && /3 张图片/.test(imgMeta.meta) && imgMeta.thumbsLoaded, imgMeta.name + ' · ' + imgMeta.meta);
+  const natOk = await evalJs(`['IMG_10','IMG_2','IMG_1'].sort(window.AIG.pdfio.naturalCompare).join(',') === 'IMG_1,IMG_2,IMG_10'`);
+  check('文件名自然排序（IMG_2 在 IMG_10 前）', natOk);
+
+  /* ---- 可选：图片输入的真实批改端到端（node smoke.mjs --real） ---- */
+  if (process.argv.includes('--real')) {
+    await evalJs(`(async () => {
+      const c = document.createElement('canvas');
+      c.width = 1000; c.height = 700;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 1000, 700);
+      ctx.fillStyle = '#111'; ctx.font = 'bold 40px sans-serif';
+      ctx.fillText('Q1. Solve 2x + 3 = 11.', 60, 100);
+      ctx.font = '36px sans-serif';
+      ctx.fillText('Student work: 2x = 11 - 3 = 8, so x = 4.', 60, 200);
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], 'answer.png', { type: 'image/png' }));
+      const input = document.getElementById('fileAnswer');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+      return true;
+    })()`);
+    await waitFor(`document.querySelectorAll('#thumbsAnswer img').length === 1 && !document.getElementById('btnStart').disabled`);
+    await evalJs(`document.getElementById('btnStart').click(); true`);
+    let realOutcome = null;
+    for (let i = 0; i < 480; i++) {
+      realOutcome = await evalJs(`(() => {
+        const vis = id => getComputedStyle(document.getElementById(id)).display !== 'none';
+        if (vis('errorCard')) return { state: 'error', msg: document.getElementById('errorMsg').textContent };
+        if (vis('resultCard') && document.querySelectorAll('#previewGrid .pv').length > 0) return { state: 'done' };
+        return { state: 'running' };
+      })()`);
+      if (realOutcome.state !== 'running') break;
+      await sleep(500);
+    }
+    check('图片输入真实批改端到端', realOutcome?.state === 'done', realOutcome?.msg || '');
+    if (realOutcome?.state === 'done') {
+      const realRes = await evalJs(`(() => ({
+        pages: document.querySelectorAll('#previewGrid .pv').length,
+        rate: document.getElementById('rateNum').textContent,
+        log: document.getElementById('logBox').textContent
+      }))()`);
+      check('真实批改产出含解析页（≥2 页）', realRes.pages >= 2, realRes.pages + ' 页, 得分率 ' + realRes.rate);
+      check('真实批改日志含打勾记录', /个勾/.test(realRes.log));
+      await shot('04-real-image-grading.png');
+    }
+  }
+
   /* ---- 演示管线 ---- */
   await evalJs(`document.getElementById('btnDemo').click(); true`);
   let outcome = null;

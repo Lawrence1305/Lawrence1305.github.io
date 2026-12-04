@@ -21,7 +21,7 @@
   <header class="hero">
     <span class="pill">AI GRADING · 视觉批改</span>
     <h1>AI 作业批改器</h1>
-    <p>上传作答 PDF（可选上传参考答案），AI 逐页阅读手写与印刷内容，按评分点批改：答对打勾、逐页插入 LaTeX 渲染的解析页，输出批改后的 PDF 与总结评语。</p>
+    <p>上传作答 PDF 或批量拍照图片（可选上传参考答案），AI 逐页阅读手写与印刷内容，按评分点批改：答对打勾、逐页插入 LaTeX 渲染的解析页，输出批改后的 PDF 与总结评语。</p>
     <div class="hosted-bar" id="hostedBar" hidden>
       <span class="pill pill--strong" id="hostedUserPill">私密托管</span>
       <button class="btn-glass btn-sm" id="btnLogout" type="button">退出登录</button>
@@ -131,10 +131,10 @@
               <path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" stroke-linecap="round"/>
             </svg>
             <span class="pill pill--strong">必选</span>
-            <h3>学生作答 PDF</h3>
-            <p>点击或拖拽上传，支持手写内容，≤ 50MB</p>
+            <h3>学生作答 PDF / 图片</h3>
+            <p>点击或拖拽上传：一份 PDF，或批量图片（JPG/PNG/WebP，最多 60 张，按文件名排序）</p>
           </div>
-          <input type="file" id="fileAnswer" accept="application/pdf,.pdf" hidden>
+          <input type="file" id="fileAnswer" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp,.heic" multiple hidden>
           <div class="file-info" id="infoAnswer">
             <span class="name"></span><span class="meta"></span>
             <button class="remove" type="button" data-target="answer">移除</button>
@@ -148,10 +148,10 @@
               <path d="M6 2h9l5 5v13a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2z" stroke-linejoin="round"/>
             </svg>
             <span class="pill">可选</span>
-            <h3>参考答案 PDF</h3>
-            <p>不上传时由 AI 自行解题并判断正确性</p>
+            <h3>参考答案 PDF / 图片</h3>
+            <p>同样支持批量图片；不上传时由 AI 自行解题并判断正确性</p>
           </div>
-          <input type="file" id="fileRef" accept="application/pdf,.pdf" hidden>
+          <input type="file" id="fileRef" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp,.heic" multiple hidden>
           <div class="file-info" id="infoRef">
             <span class="name"></span><span class="meta"></span>
             <button class="remove" type="button" data-target="ref">移除</button>
