@@ -588,7 +588,7 @@
     if (!window.pdfjsLib) missing.push('pdf.js');
     if (!window.PDFLib) missing.push('pdf-lib');
     if (!window.html2canvas) missing.push('html2canvas');
-    if (!window.katex) missing.push('KaTeX');
+    if (!window.MathJax || !window.MathJax.typesetPromise) missing.push('MathJax');
     if (missing.length) {
       showError('依赖库加载失败：' + missing.join('、') + '。请检查网络后刷新页面（CDN 资源来自 cdnjs / jsdelivr）。');
       $('btnStart').disabled = true;

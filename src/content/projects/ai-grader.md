@@ -1,7 +1,7 @@
 ---
 title: "AI 作业批改器"
 description: "上传作答与可选参考答案 PDF，视觉 AI 逐页阅读手写内容并按评分点批改：答对打勾、逐页插入 LaTeX 渲染的解析页，输出批改后的 PDF 与得分率评语。"
-techStack: ["JavaScript", "PDF.js", "pdf-lib", "KaTeX", "OpenAI API"]
+techStack: ["JavaScript", "PDF.js", "pdf-lib", "MathJax", "OpenAI API"]
 demoUrl: "/projects/AI_Grader/index.html"
 date: 2026-11-30
 featured: true
@@ -13,7 +13,7 @@ featured: true
 
 - 作答支持 PDF 或批量拍照图片（最多 60 张，自然排序合成逐页文档）；参考答案可选（缺省时 AI 自行解题判断）
 - 每个答对的评分点在对应页面打一个勾，可选标注得分与红叉
-- 每页后插入解析页：逐点标明得分、错误分析、正确思路与订正建议，公式由 KaTeX 渲染
+- 每页后插入解析页：逐点标明得分、错误分析、正确思路与订正建议，公式由 MathJax SVG 渲染（栅格化零错位）
 - 输出批改后的 PDF 与纯文字总结评语（含系统计算的得分率）
 - OpenAI 兼容接口自由配置，密钥仅存本机；内置不调用 API 的演示模式
 - 支持用 API Key 查询可用模型列表；ECS 上提供账号密码登录的私密托管模式（密钥仅存服务器）

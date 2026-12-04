@@ -1,7 +1,8 @@
 /**
  * AI Grader · sheets.js
  * 把每个评分点的判分与解析（含 LaTeX）渲染成白纸解析页：
- * KaTeX 排版 → 按原页宽高比自动分页 → html2canvas 栅格化为 PNG。
+ * MathJax SVG 排版（自包含矢量路径，栅格化零错位）→ 按原页宽高比自动分页
+ * → html2canvas 栅格化为 PNG。
  * 全局命名空间：window.AIG.sheets
  */
 (function () {
@@ -19,18 +20,13 @@
     return escapeHtml(s).replace(/\n/g, '<br>');
   }
 
-  function renderMath(el) {
-    if (window.renderMathInElement) {
-      renderMathInElement(el, {
-        delimiters: [
-          { left: '$$', right: '$$', display: true },
-          { left: '$', right: '$', display: false },
-          { left: '\\(', right: '\\)', display: false },
-          { left: '\\[', right: '\\]', display: true }
-        ],
-        throwOnError: false
-      });
+  /** MathJax 排版（异步）。元素需在文档内（离屏 stage 即可）以保证 ex 度量正确。 */
+  async function typeset(el) {
+    if (!window.MathJax || !MathJax.typesetPromise) return;
+    if (MathJax.startup && MathJax.startup.promise) {
+      try { await MathJax.startup.promise; } catch (e) { /* ignore */ }
     }
+    await MathJax.typesetPromise([el]);
   }
 
   function fmt(n) { return String(Math.round(n * 100) / 100); }
@@ -70,7 +66,6 @@
       if (p.correction) html += '<div class="gs-sec fix"><span class="gs-label">订正建议</span><span class="gs-body">' + richText(p.correction) + '</span></div>';
     }
     el.innerHTML = html;
-    renderMath(el);
     return el;
   }
 
@@ -84,7 +79,7 @@
     return groups;
   }
 
-  /** 单个块比整页还高时，逐步缩小字号直到放得下 */
+  /** 单个块比整页还高时，逐步缩小字号直到放得下（SVG 以 ex 计量，随字号缩放） */
   function fitOversized(sheet, block, heightPx) {
     sheet.appendChild(block);
     var size = 15;
@@ -92,6 +87,27 @@
       size -= 1;
       block.style.fontSize = size + 'px';
     }
+  }
+
+  /**
+   * 栅格化前把每个公式 SVG 的显示尺寸固化为像素：
+   * html2canvas 会把 SVG 单独序列化成图片，ex 单位脱离上下文会失真；
+   * 写入布局实测的 width/height（viewBox 保留）后独立渲染尺寸恒正确。
+   * 页面内对齐仍由浏览器布局决定，不受影响。
+   */
+  function freezeMathSvgs(sheet) {
+    sheet.querySelectorAll('mjx-container svg').forEach(function (svg) {
+      var r = svg.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        var w = r.width.toFixed(2) + 'px';
+        var h = r.height.toFixed(2) + 'px';
+        svg.setAttribute('width', w);
+        svg.setAttribute('height', h);
+        // 内联 ex 尺寸会覆盖属性；写成等值像素，布局不变、独立序列化尺寸恒正确
+        svg.style.width = w;
+        svg.style.height = h;
+      }
+    });
   }
 
   /**
@@ -115,7 +131,7 @@
         g.points.forEach(function (p) { earned += p.awarded; total += p.maxScore; });
       });
 
-      // 组装内容块
+      // 组装内容块（先挂到离屏 stage 完成 MathJax 排版，再参与分页）
       var blocks = [];
       if (!groups.length) {
         var empty = document.createElement('div');
@@ -123,14 +139,23 @@
         empty.textContent = '本页未识别到作答评分点（可能是封面、空白页或纯题目页）。';
         blocks.push(empty);
       } else {
-        groups.forEach(function (g) {
+        for (var gi = 0; gi < groups.length; gi++) {
+          var g = groups[gi];
           var qh = document.createElement('div');
           qh.className = 'gs-q';
           qh.innerHTML = richText(g.title);
-          renderMath(qh);
+          stage.appendChild(qh);
+          await typeset(qh);
+          stage.removeChild(qh);
           blocks.push(qh);
-          g.points.forEach(function (p) { blocks.push(pointBlock(p)); });
-        });
+          for (var pi = 0; pi < g.points.length; pi++) {
+            var pb = pointBlock(g.points[pi]);
+            stage.appendChild(pb);
+            await typeset(pb);
+            stage.removeChild(pb);
+            blocks.push(pb);
+          }
+        }
       }
 
       // 分页
@@ -169,6 +194,7 @@
       // 栅格化
       var pngs = [];
       for (var s = 0; s < sheets.length; s++) {
+        freezeMathSvgs(sheets[s]);
         var canvas = await html2canvas(sheets[s], {
           scale: 2,
           backgroundColor: '#ffffff',

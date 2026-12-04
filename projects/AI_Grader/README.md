@@ -25,7 +25,7 @@
    （答对 3 个评分点就有 3 个勾），可选在勾旁标注 `+得分`、给错误点画红叉；
    每页右上角加盖本页得分戳。坐标由 AI 给出并做防重叠偏移。
 4. **逐页解析页**：每个原页后面插入解析页（内容多时自动多张），逐评分点标明
-   是否得分、错误在哪里、正确思路、如何订正。公式用 **KaTeX** 排版，
+   是否得分、错误在哪里、正确思路、如何订正。公式用 **MathJax SVG** 排版（自包含矢量路径，栅格化无错位），
    html2canvas 栅格化后嵌入 PDF，解析页宽高比与原页一致。
 5. **合成输出**：`原名_批改.pdf` 下载 + 成品逐页预览（点击看大图）；
    总结评语 = 系统计算的得分率 + AI 纯文字评语（自动清洗 LaTeX 残留）。
@@ -121,12 +121,12 @@ node projects/AI_Grader/tools/serve.mjs          # http://127.0.0.1:8123/
 
 ```
 projects/AI_Grader/
-├── index.html      # 页面骨架（CDN：pdf.js / pdf-lib / KaTeX / html2canvas）
+├── index.html      # 页面骨架（CDN：pdf.js / pdf-lib / MathJax / html2canvas）
 ├── styles.css      # 主站玻璃拟态令牌 + 组件 + 应用样式 + 解析页纸张样式
 ├── js/
 │   ├── ai.js       # 配置持久化、提示词、API 调用、JSON 规范化
 │   ├── pdfio.js    # 逐页渲染、打勾批注、插页合成、演示样本
-│   ├── sheets.js   # KaTeX 解析页排版与自动分页、栅格化
+│   ├── sheets.js   # MathJax SVG 解析页排版与自动分页、栅格化
 │   └── app.js      # 主流程编排与 UI
 └── README.md
 ```

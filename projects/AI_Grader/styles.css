@@ -877,5 +877,6 @@ select.field option { background: var(--color-night-steel); color: #fff; }
 .grade-sheet .gs-sec.app .gs-label { background: #eff6ff; color: #2563eb; }
 .grade-sheet .gs-sec.fix .gs-label { background: #f0fdf4; color: #16a34a; }
 .grade-sheet .gs-empty { color: #64748b; font-size: 14px; padding: 12px 0; }
-.grade-sheet .katex { font-size: 1.05em; }
-.grade-sheet .katex-display { margin: 8px 0; }
+.grade-sheet mjx-container { font-size: 105%; }
+.grade-sheet mjx-container[display="true"] { margin: 8px 0; }
+.grade-sheet mjx-container svg { overflow: visible; }

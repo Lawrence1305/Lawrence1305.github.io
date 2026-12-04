@@ -100,7 +100,7 @@ try {
 
   let deps = false;
   for (let i = 0; i < 60; i++) {
-    deps = await evalJs(`Boolean(window.AIG && window.pdfjsLib && window.PDFLib && window.katex && window.html2canvas)`);
+    deps = await evalJs(`Boolean(window.AIG && window.pdfjsLib && window.PDFLib && window.MathJax && window.MathJax.typesetPromise && window.html2canvas)`);
     if (deps) break;
     await sleep(500);
   }
@@ -223,6 +223,48 @@ try {
   check('光源层三光斑存在', design.orbs === 3);
   await shot('01-top.png');
 
+  /* ---- 公式栅格化对齐回归：分数分子/分母必须水平居中、垂直分离 ---- */
+  const align = await evalJs(`(async () => {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:-9000px;top:0;width:300px;background:#fff;padding:20px;font-size:40px;color:#000;';
+    el.textContent = '$' + String.fromCharCode(92) + 'frac{1}{2}$';
+    document.body.appendChild(el);
+    await MathJax.typesetPromise([el]);
+    const canvas = await html2canvas(el, { scale: 1, backgroundColor: '#fff', logging: false });
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const rows = [];
+    for (let y = 0; y < h; y++) {
+      let minX = w, maxX = -1, count = 0;
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (data[i] < 128) { count++; if (x < minX) minX = x; if (x > maxX) maxX = x; }
+      }
+      rows.push({ count, minX, maxX });
+    }
+    let barY = -1, barW = 0;
+    rows.forEach((r, y) => {
+      const span = r.count ? r.maxX - r.minX + 1 : 0;
+      if (r.count > 20 && span > barW && r.count / span > 0.9) { barW = span; barY = y; }
+    });
+    if (barY < 0) { el.remove(); return { ok: false, reason: 'no fraction bar found' }; }
+    function center(y0, y1) {
+      let minX = w, maxX = -1, any = false;
+      for (let y = y0; y < y1; y++) {
+        const r = rows[y];
+        if (r.count) { any = true; if (r.minX < minX) minX = r.minX; if (r.maxX > maxX) maxX = r.maxX; }
+      }
+      return any ? (minX + maxX) / 2 : null;
+    }
+    const num = center(0, barY - 2), den = center(barY + 3, h);
+    el.remove();
+    if (num == null || den == null) return { ok: false, reason: 'numerator/denominator ink missing', barY };
+    const dx = Math.abs(num - den);
+    return { ok: dx <= 3, dx: Math.round(dx * 10) / 10, barY };
+  })()`);
+  check('分数栅格化对齐（中心偏差 ≤3px）', align.ok, JSON.stringify(align));
+
   /* ---- 批量图片上传：3 张乱序命名图片 → 自然排序合成 3 页 PDF ---- */
   await evalJs(`(async () => {
     function makeImage(label, w, h) {
@@ -250,6 +292,8 @@ try {
     return info.classList.contains('show') && document.querySelectorAll('#thumbsAnswer img').length === 3;
   })()`);
   check('批量图片合成 3 页并显示预览', imgReady);
+  await evalJs(`window.scrollTo(0, document.getElementById('infoAnswer').offsetTop - 300); true`);
+  await waitFor(`[...document.querySelectorAll('#thumbsAnswer img')].every(i => i.naturalWidth > 0)`);
   const imgMeta = await evalJs(`(() => ({
     name: document.querySelector('#infoAnswer .name').textContent,
     meta: document.querySelector('#infoAnswer .meta').textContent,
@@ -266,10 +310,15 @@ try {
       c.width = 1000; c.height = 700;
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 1000, 700);
-      ctx.fillStyle = '#111'; ctx.font = 'bold 40px sans-serif';
-      ctx.fillText('Q1. Solve 2x + 3 = 11.', 60, 100);
-      ctx.font = '36px sans-serif';
-      ctx.fillText('Student work: 2x = 11 - 3 = 8, so x = 4.', 60, 200);
+      ctx.fillStyle = '#111'; ctx.font = 'bold 36px sans-serif';
+      ctx.fillText('Q1. y = x^2. Given dx/dt = 2, find dy/dt at x = 3.', 60, 100);
+      ctx.font = '32px sans-serif';
+      ctx.fillText('Student work: dy/dt = 2x dx/dt,', 60, 200);
+      ctx.fillText('so dy/dt = 2 x 3 x 2 = 12.', 60, 260);
+      ctx.font = 'bold 36px sans-serif';
+      ctx.fillText("Q2. Differentiate f(x) = x^3, evaluate f'(2).", 60, 380);
+      ctx.font = '32px sans-serif';
+      ctx.fillText("Student work: f'(x) = 3x^2, f'(2) = 3 x 2 = 6.", 60, 460);
       const blob = await new Promise(res => c.toBlob(res, 'image/png'));
       const dt = new DataTransfer();
       dt.items.add(new File([blob], 'answer.png', { type: 'image/png' }));
