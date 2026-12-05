@@ -204,7 +204,9 @@ PY
     # 曾经有人直接在挂载仓库里 npm run build 发布别的 app，产出没有 data/ 的 dist
     # 覆盖了 cron 的完整产物，资料库整站「载入失败」。工作区有数据后，任何路径
     # 的 build 都会经 copy-projects 带上它，两条部署路径收敛为同一结果。
-    LIVE_REPO=$(dirname "$(dirname "$DIST_DIR")")
+    # dist 直接位于挂载仓库根（<repo>/dist），只上溯一层；曾误写两层导致
+    # 条件恒假、回写从未执行。
+    LIVE_REPO=$(dirname "$DIST_DIR")
     if [ -d "$LIVE_REPO/projects/xingtu-library" ] && [ -d "$MIRROR_DIR" ]; then
       for d in data books q drills; do
         [ -d "$MIRROR_DIR/$d" ] && cp -a "$MIRROR_DIR/$d" "$LIVE_REPO/projects/xingtu-library/" 2>/dev/null
