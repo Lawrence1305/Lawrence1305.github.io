@@ -265,6 +265,55 @@ try {
   })()`);
   check('分数栅格化对齐（中心偏差 ≤3px）', align.ok, JSON.stringify(align));
 
+  /* ---- 行内流回归：展示型公式不得把句子撕成竖排 ---- */
+  const flow = await evalJs(`(async () => {
+    const B = String.fromCharCode(92);
+    const stage = document.getElementById('sheetStage');
+    const sheet = document.createElement('div');
+    sheet.className = 'grade-sheet';
+    sheet.style.height = '1200px';
+    sheet.innerHTML = '<div class="gs-point ok"><div class="gs-point-head"><span class="gs-desc">解 $$' + B + 'frac{dx}{d' + B + 'theta}=0$$ 得 $' + B + 'theta$ 与 $P$ 坐标</span></div></div>';
+    stage.appendChild(sheet);
+    await MathJax.typesetPromise([sheet]);
+    const conts = [...sheet.querySelectorAll('mjx-container')];
+    const allInline = conts.length > 0 && conts.every(c => getComputedStyle(c).display === 'inline-block');
+    const desc = sheet.querySelector('.gs-desc');
+    const tops = new Set();
+    [...desc.childNodes].forEach(n => {
+      if (n.nodeType !== 3 || !n.textContent.trim()) return;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      [...range.getClientRects()].filter(r => r.width > 0).forEach(r => tops.add(Math.round(r.top / 8)));
+    });
+    const lines = tops.size;
+    sheet.remove();
+    return { allInline, lines, n: conts.length };
+  })()`);
+  check('展示型公式强制行内（句子不断行）', flow.allInline && flow.lines <= 2, JSON.stringify(flow));
+
+  /* ---- 截断回归：超长内容必须跨页续排，任何解析页不得溢出 ---- */
+  await evalJs(`(() => {
+    window.__overflow = [];
+    const orig = window.html2canvas;
+    window.html2canvas = function(node, opts) {
+      if (node.classList && node.classList.contains('grade-sheet')) {
+        window.__overflow.push(node.scrollHeight - node.clientHeight);
+      }
+      return orig(node, opts);
+    };
+    return true;
+  })()`);
+  const tall = await evalJs(`(async () => {
+    const long = '錯'.repeat(1200);
+    const g = { questions: [{ id: 'Q1', title: '超长题', points: [{
+      id: 'Q1-1', desc: '评分点', maxScore: 2, awarded: 0, correct: false, page: 1, mark: { x: .8, y: .2 },
+      error: long, approach: long, correction: long
+    }] }], summary: '' };
+    const sheets = await AIG.sheets.buildSheets(g, [{ w: 595, h: 842 }]);
+    return { count: sheets[0].length, overflow: window.__overflow.slice() };
+  })()`);
+  check('超长内容自动分页且零截断', tall.count >= 2 && tall.overflow.every(o => o <= 2), JSON.stringify(tall));
+
   /* ---- 批量图片上传：3 张乱序命名图片 → 自然排序合成 3 页 PDF ---- */
   await evalJs(`(async () => {
     function makeImage(label, w, h) {
@@ -387,7 +436,7 @@ try {
     };
   })()`);
   check('得分率 85.7%（6/7）', result.rate === '85.7%' && result.earned === '6' && result.total === '7', `${result.rate} ${result.earned}/${result.total}`);
-  check('成品 4 页 = 2 原页 + 2 解析页', result.pages === 4 && result.sheets === 2, `pages=${result.pages}, sheets=${result.sheets}`);
+  check('成品页序 = 2 原页 + 全部解析页', result.pages === 2 + result.sheets && result.sheets >= 2, `pages=${result.pages}, sheets=${result.sheets}`);
   check('成品预览全部渲染成功', result.pages > 0 && result.imgsLoaded === result.pages, `${result.imgsLoaded}/${result.pages}`);
   check('评语含得分率且无 LaTeX 残留', result.summary.includes('得分率') && !result.summary.includes('$') && !result.summary.includes('\\'));
   check('日志记录 6 个勾', /6 个勾/.test(result.log));

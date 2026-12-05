@@ -877,6 +877,16 @@ select.field option { background: var(--color-night-steel); color: #fff; }
 .grade-sheet .gs-sec.app .gs-label { background: #eff6ff; color: #2563eb; }
 .grade-sheet .gs-sec.fix .gs-label { background: #f0fdf4; color: #16a34a; }
 .grade-sheet .gs-empty { color: #64748b; font-size: 14px; padding: 12px 0; }
-.grade-sheet mjx-container { font-size: 105%; }
-.grade-sheet mjx-container[display="true"] { margin: 8px 0; }
-.grade-sheet mjx-container svg { overflow: visible; }
+/* 不依赖 MathJax 注入样式（实测其样式表可能不生效）：
+   容器与 SVG 双层强制行内，展示型公式 likewise，解析页保持连续段落 */
+.grade-sheet mjx-container {
+  font-size: 105%;
+  display: inline-block !important;
+}
+.grade-sheet mjx-container > svg {
+  display: inline-block !important;
+  overflow: visible;
+}
+.grade-sheet mjx-container[display="true"] { margin: 0 2px; }
+.grade-sheet .gs-cont-tag { font-size: 11px; color: #94a3b8; margin-bottom: 4px; }
+.grade-sheet .gs-point-cont { padding: 8px 16px; }

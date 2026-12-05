@@ -149,7 +149,7 @@
     '3. 按标准考试评分标准的粒度拆分评分点（例如方法分 M1、结果分 A1 分步给分），每个评分点单独判分，允许部分分。每道题都必须列出，即使全对。',
     '4. 对每个评分点，指出它对应学生作答的哪一页（page，从 1 开始），并给出在该页上打勾的位置 mark：归一化坐标，左上角为 (0,0)，右下角为 (1,1)。位置应紧邻学生该步骤作答的右侧或附近空白处，不要遮挡手写内容。',
     '5. correct 表示该评分点是否完全答对（拿满分）。对未拿满分的评分点，必须填写：error（错误在哪里）、approach（正确的思路）、correction（应该如何订正）。这些字段可以包含 LaTeX：行内公式用 $...$，独立公式用 $$...$$。完全答对的评分点这三个字段留空字符串。',
-    '   公式书写规范（必须遵守，否则渲染错位）：所有数学内容（变量、数字表达式、希腊字母、上下标、分数、导数记号）一律写进 $...$ 或 $$...$$，严禁在普通文本里混用 Unicode 数学字符（如 r²、½、π、×、−）；行内分数用 \\frac，不要用 \\dfrac；不要嵌套超过两层的复杂结构；中文一律放在数学模式之外；导数写 \\frac{dS}{dt} 或 S\'，不要用 unicode 撇号。',
+    '   公式书写规范（必须遵守，否则渲染错位或断行）：所有数学内容（变量、数字表达式、希腊字母、上下标、分数、导数记号）一律写进行内 $...$；desc/error/approach/correction 中禁止使用 $$...$$ 与 \\[...\\] 展示型公式（会把句子撕成竖排碎片并导致页面截断）；严禁在普通文本里混用 Unicode 数学字符（如 r²、½、π、×、−）；行内分数用 \\frac，不要用 \\dfrac；不要嵌套超过两层的复杂结构；中文一律放在数学模式之外；导数写 \\frac{dS}{dt} 或 S\'，不要用 unicode 撇号；句子内部不要插入换行符，每个字段写成连续的一段话。',
     '6. 写一段总结性评语 summary：纯文字、客观且带有鼓励，指出主要问题与改进方向。严禁出现任何数学公式、LaTeX、$ 或反斜杠符号；不要在评语里写得分率或总分（系统会自动计算并展示）。',
     '',
     '只输出一个 JSON 对象，不要输出任何其他文字、解释或代码块标记。JSON 结构如下：',
@@ -285,6 +285,14 @@
   function num(v, fallback) { var n = Number(v); return isFinite(n) ? n : fallback; }
   function str(v) { return typeof v === 'string' ? v : (v == null ? '' : String(v)); }
 
+  /** 展示型定界符统一降级为行内：即使模型不守规范，也不产生块级断行 */
+  function toInlineMath(s) {
+    return str(s)
+      .replace(/\\\[([\s\S]*?)\\\]/g, function (m, x) { return '$' + x + '$'; })
+      .replace(/\\\(([\s\S]*?)\\\)/g, function (m, x) { return '$' + x + '$'; })
+      .replace(/\$\$([\s\S]*?)\$\$/g, function (m, x) { return '$' + x + '$'; });
+  }
+
   /** 规范化批改结果：补齐缺省、夹取坐标与页码、重算 correct */
   function normalizeGrading(raw, pageCount) {
     if (!raw || !Array.isArray(raw.questions)) throw new Error('JSON 缺少 questions 数组。');
@@ -295,7 +303,7 @@
         var mark = p.mark && typeof p.mark === 'object' ? p.mark : {};
         return {
           id: str(p.id) || ('Q' + (qi + 1) + '-' + (pi + 1)),
-          desc: str(p.desc) || '评分点 ' + (pi + 1),
+          desc: toInlineMath(p.desc) || '评分点 ' + (pi + 1),
           maxScore: maxScore,
           awarded: awarded,
           correct: maxScore > 0 ? awarded >= maxScore : Boolean(p.correct),
@@ -304,14 +312,14 @@
             x: clamp(num(mark.x, 0.9), 0.02, 0.97),
             y: clamp(num(mark.y, 0.1 + pi * 0.06), 0.03, 0.96)
           },
-          error: str(p.error),
-          approach: str(p.approach),
-          correction: str(p.correction)
+          error: toInlineMath(p.error),
+          approach: toInlineMath(p.approach),
+          correction: toInlineMath(p.correction)
         };
       });
       return {
         id: str(q.id) || ('Q' + (qi + 1)),
-        title: str(q.title) || ('第' + (qi + 1) + '题'),
+        title: toInlineMath(q.title) || ('第' + (qi + 1) + '题'),
         points: points
       };
     }).filter(function (q) { return q.points.length > 0; });

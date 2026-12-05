@@ -16,8 +16,9 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  /** 句内换行一律折叠为空格：解析页是连续段落，避免无意义断行 */
   function richText(s) {
-    return escapeHtml(s).replace(/\n/g, '<br>');
+    return escapeHtml(s).replace(/\s*\n+\s*/g, ' ');
   }
 
   /** MathJax 排版（异步）。元素需在文档内（离屏 stage 即可）以保证 ex 度量正确。 */
@@ -49,24 +50,36 @@
     return wrap;
   }
 
-  function pointBlock(p) {
+  /**
+   * 一个评分点拆成多个可独立分页的块：判分头卡 + 每个解析段一张续卡。
+   * 分页粒度细到段，超长内容跨页续排，不再靠缩字号硬塞导致截断。
+   */
+  function pointBlocks(p) {
     var status = p.correct ? 'ok' : (p.awarded > 0 ? 'part' : 'bad');
     var badge = p.correct ? '✓ 答对' : (p.awarded > 0 ? '△ 部分分' : '✗ 未得分');
-    var el = document.createElement('div');
-    el.className = 'gs-point ' + status;
-    var html =
+    var out = [];
+    var head = document.createElement('div');
+    head.className = 'gs-point ' + status;
+    head.innerHTML =
       '<div class="gs-point-head">' +
         '<span class="gs-badge">' + badge + '</span>' +
         '<span class="gs-desc">' + richText(p.desc) + '</span>' +
         '<span class="gs-pts">' + fmt(p.awarded) + ' / ' + fmt(p.maxScore) + ' 分</span>' +
       '</div>';
+    out.push(head);
     if (!p.correct) {
-      if (p.error) html += '<div class="gs-sec err"><span class="gs-label">错误分析</span><span class="gs-body">' + richText(p.error) + '</span></div>';
-      if (p.approach) html += '<div class="gs-sec app"><span class="gs-label">正确思路</span><span class="gs-body">' + richText(p.approach) + '</span></div>';
-      if (p.correction) html += '<div class="gs-sec fix"><span class="gs-label">订正建议</span><span class="gs-body">' + richText(p.correction) + '</span></div>';
+      [['err', '错误分析', p.error], ['app', '正确思路', p.approach], ['fix', '订正建议', p.correction]]
+        .forEach(function (s) {
+          if (!s[2]) return;
+          var el = document.createElement('div');
+          el.className = 'gs-point ' + status + ' gs-point-cont';
+          el.innerHTML =
+            '<div class="gs-cont-tag">' + escapeHtml(p.id) + ' · 续</div>' +
+            '<div class="gs-sec ' + s[0] + '"><span class="gs-label">' + s[1] + '</span><span class="gs-body">' + richText(s[2]) + '</span></div>';
+          out.push(el);
+        });
     }
-    el.innerHTML = html;
-    return el;
+    return out;
   }
 
   /** 收集第 pageNo 页的评分点，按题目分组（保持题目顺序） */
@@ -83,7 +96,7 @@
   function fitOversized(sheet, block, heightPx) {
     sheet.appendChild(block);
     var size = 15;
-    while (sheet.scrollHeight > heightPx && size > 10) {
+    while (sheet.scrollHeight > heightPx && size > 11) {
       size -= 1;
       block.style.fontSize = size + 'px';
     }
@@ -149,11 +162,14 @@
           stage.removeChild(qh);
           blocks.push(qh);
           for (var pi = 0; pi < g.points.length; pi++) {
-            var pb = pointBlock(g.points[pi]);
-            stage.appendChild(pb);
-            await typeset(pb);
-            stage.removeChild(pb);
-            blocks.push(pb);
+            var pbs = pointBlocks(g.points[pi]);
+            for (var bi = 0; bi < pbs.length; bi++) {
+              var pb = pbs[bi];
+              stage.appendChild(pb);
+              await typeset(pb);
+              stage.removeChild(pb);
+              blocks.push(pb);
+            }
           }
         }
       }
