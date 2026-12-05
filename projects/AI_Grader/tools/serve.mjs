@@ -65,12 +65,14 @@ async function handleProxy(req, res) {
   const body = Buffer.concat(chunks);
   const headers = { 'Content-Type': req.headers['content-type'] || 'application/json' };
   if (req.headers.authorization) headers.Authorization = req.headers.authorization;
+  const t = Number(req.headers['x-timeout-ms']);
+  const timeoutMs = isFinite(t) && t > 0 ? Math.min(Math.max(t, 30000), 1800000) : 600000;
   try {
     const upstream = await fetch(String(target), {
       method: req.method === 'GET' ? 'GET' : 'POST',
       headers,
       body: req.method === 'GET' ? undefined : body,
-      signal: AbortSignal.timeout(600000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     const respBody = Buffer.from(await upstream.arrayBuffer());
     res.writeHead(upstream.status, {

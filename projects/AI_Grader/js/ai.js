@@ -216,6 +216,8 @@
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, (Number(cfg.timeoutSec) || 600) * 1000);
     var headers = { 'Content-Type': 'application/json' };
+    // 让服务器/代理的上游超时跟随本端设置，避免大试卷被中间层提前掐断
+    headers['x-timeout-ms'] = String((Number(cfg.timeoutSec) || 600) * 1000);
     var reqUrl;
     if (hostedInfo) {
       // 私密托管：会话 Cookie 鉴权。默认密钥在服务器侧注入；

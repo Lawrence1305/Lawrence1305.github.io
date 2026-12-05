@@ -149,11 +149,19 @@ export function createGraderApi(config) {
     };
   }
 
-  async function upstream(up, pathname, init) {
+  /** 上游超时跟随客户端 x-timeout-ms（默认 10 分钟，上限 30 分钟），
+      避免大试卷批改时服务器先于浏览器掐断连接 */
+  function upstreamTimeoutMs(req) {
+    const t = Number(req.headers['x-timeout-ms']);
+    if (!isFinite(t) || t <= 0) return 600000;
+    return Math.min(Math.max(t, 30000), 1800000);
+  }
+
+  async function upstream(up, pathname, init, timeoutMs) {
     const headers = Object.assign({ Authorization: up.auth }, (init && init.headers) || {});
     return fetch(up.base + pathname, Object.assign({
       headers,
-      signal: AbortSignal.timeout(600000)
+      signal: AbortSignal.timeout(timeoutMs || 600000)
     }, init, { headers }));
   }
 
@@ -209,7 +217,7 @@ export function createGraderApi(config) {
       const up = resolveUpstream(req);
       if (up.error) { json(res, 400, { error: up.error }); return true; }
       try {
-        const r = await upstream(up, '/models');
+        const r = await upstream(up, '/models', null, upstreamTimeoutMs(req));
         const text = await r.text();
         res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
         res.end(text);
@@ -226,13 +234,16 @@ export function createGraderApi(config) {
       let body;
       try { body = await readBody(req, MAX_CHAT_BODY); }
       catch { json(res, 413, { error: '请求体过大' }); return true; }
+      const t0 = Date.now();
+      const tms = upstreamTimeoutMs(req);
       try {
         const r = await upstream(up, '/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body
-        });
+        }, tms);
         const respBody = Buffer.from(await r.arrayBuffer());
+        console.log('[grader] chat ' + r.status + ' ' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + (body.length / 1048576).toFixed(1) + 'MB model=' + (JSON.parse(body.toString('utf8')).model || '?'));
         res.writeHead(r.status, {
           'Content-Type': r.headers.get('content-type') || 'application/json',
           'Cache-Control': 'no-store'
@@ -240,7 +251,8 @@ export function createGraderApi(config) {
         res.end(respBody);
       } catch (e) {
         const aborted = e && (e.name === 'AbortError' || e.name === 'TimeoutError');
-        json(res, aborted ? 504 : 502, { error: (aborted ? '上游超时：' : '上游转发失败：') + (e && e.message ? e.message : e) });
+        console.error('[grader] chat FAIL ' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + (aborted ? 'timeout(' + tms + 'ms)' : String(e && e.message || e)));
+        json(res, aborted ? 504 : 502, { error: (aborted ? '上游超时（' + Math.round(tms / 1000) + ' 秒）：' : '上游转发失败：') + (e && e.message ? e.message : e) });
       }
       return true;
     }

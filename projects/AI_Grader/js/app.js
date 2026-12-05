@@ -454,8 +454,10 @@
       toast('批改完成');
     } catch (e) {
       console.error(e);
-      showError(e && e.message ? e.message : String(e));
-      setProgress(0, '已中止');
+      var msg = e && e.message ? e.message : String(e);
+      showError(msg);
+      setProgress(0, '已中止：' + msg);
+      log('批改中止：' + msg);
     } finally {
       setBusy(false);
     }
