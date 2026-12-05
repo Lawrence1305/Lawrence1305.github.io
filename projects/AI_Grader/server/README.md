@@ -61,6 +61,15 @@ docker exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfi
 docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
+Caddyfile 站点块内还应有（防浏览器缓存旧版前端）：
+
+```caddyfile
+@graderAssets path /projects/AI_Grader/*
+header @graderAssets Cache-Control "no-store"
+```
+
+**每次改前端后**： bump `index.html` 里 `?v=` 版本戳（双保险），再 pull + build。
+
 ## 验证
 
 ```bash

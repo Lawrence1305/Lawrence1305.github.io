@@ -841,7 +841,7 @@ select.field option { background: var(--color-night-steel); color: #fff; }
   font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
   color: #1e293b;
   font-size: 15px;
-  line-height: 1.75;
+  line-height: 1.95;
 }
 .grade-sheet .gs-head {
   display: flex; align-items: baseline; justify-content: space-between;
@@ -868,7 +868,7 @@ select.field option { background: var(--color-night-steel); color: #fff; }
 .grade-sheet .gs-point.part .gs-badge { color: #d97706; }
 .grade-sheet .gs-desc { flex: 1; }
 .grade-sheet .gs-pts { flex: none; font-size: 13px; font-weight: 600; color: #475569; }
-.grade-sheet .gs-sec { margin-top: 8px; font-size: 14px; }
+.grade-sheet .gs-sec { margin-top: 10px; font-size: 14px; line-height: 1.95; }
 .grade-sheet .gs-sec .gs-label {
   display: inline-block; font-size: 12px; font-weight: 700;
   padding: 1px 8px; border-radius: 4px; margin-right: 8px;
@@ -882,6 +882,10 @@ select.field option { background: var(--color-night-steel); color: #fff; }
 .grade-sheet mjx-container {
   font-size: 105%;
   display: inline-block !important;
+  /* 高的分数/根式以中线对齐文本，行盒自动撑高，避免与上下行重叠 */
+  vertical-align: middle;
+  line-height: 1;
+  margin: 2px 3px;
 }
 .grade-sheet mjx-container > svg {
   display: inline-block !important;

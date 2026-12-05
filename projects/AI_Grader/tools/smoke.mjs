@@ -291,6 +291,21 @@ try {
   })()`);
   check('展示型公式强制行内（句子不断行）', flow.allInline && flow.lines <= 2, JSON.stringify(flow));
 
+  /* ---- 行距回归：解析页行高必须给公式留足空间 ---- */
+  const spacing = await evalJs(`(() => {
+    const el = document.createElement('div');
+    el.className = 'grade-sheet';
+    el.innerHTML = '<div class="gs-sec err"><span class="gs-body">x</span></div>';
+    document.getElementById('sheetStage').appendChild(el);
+    const lh = parseFloat(getComputedStyle(el.querySelector('.gs-sec')).lineHeight);
+    const va = getComputedStyle(el).lineHeight;
+    el.remove();
+    return { secLh: lh, sheetLh: parseFloat(va) };
+  })()`);
+  check('解析页行距 ≥1.9 倍字号', spacing.secLh >= 26 && spacing.sheetLh >= 28, JSON.stringify(spacing));
+  const stamped = await evalJs(`[...document.querySelectorAll('link[href^="styles.css"],script[src^="js/"]')].every(e => (e.href || e.src).includes('?v='))`);
+  check('应用资源带版本戳（防缓存旧版）', stamped);
+
   /* ---- 截断回归：超长内容必须跨页续排，任何解析页不得溢出 ---- */
   await evalJs(`(() => {
     window.__overflow = [];
