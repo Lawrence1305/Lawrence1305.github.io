@@ -66,4 +66,13 @@ for (const name of fs.readdirSync(SRC)) {
   copyTree(p, target);
   console.log(`[copy-projects] ${name} → dist/projects/${name}`);
 }
+/* xingtu-library 的 data/ 与 drills/ 是 gitignore 的生成物：
+   少了它们，资料库上线后只会显示「载入失败」而不是报错，很容易漏掉。 */
+if (!only || only === 'xingtu-library') {
+  const xt = path.join(DST, 'xingtu-library');
+  if (!fs.existsSync(path.join(xt, 'data/manifest.js'))) {
+    console.warn('[copy-projects] ⚠ xingtu-library 缺少 data/manifest.js —— 部署后资料库无法载入。');
+    console.warn('[copy-projects]   先生成（projects/xingtu-library/tools/build.mjs），或在服务器上从 /mnt/website/xingtu-data 注入。');
+  }
+}
 console.log(`[copy-projects] 共 ${files} 个文件，${(bytes / 1048576).toFixed(1)} MB`);
