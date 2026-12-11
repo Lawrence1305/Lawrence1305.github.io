@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T03:00:43+00:00",
+  "generatedAt": "2026-12-11T00:00:03+00:00",
   "season": {
     "cambridge": "October/November 2026 Series",
     "oxfordaqa": "2027 Jan Series",
@@ -17,7 +17,7 @@
     "pearson": {
       "page": "https://www.britishcouncil.cn/exams/school/pearson",
       "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c-pei_sheng_ai_de_si_kao_shi_bao_ming_zhi_nan_-jan2027_1.pdf",
-      "igcseTimetable": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/intgcse-nov-2026-final.xlsx",
+      "igcseTimetable": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/intgcse-november2027-final.xlsx",
       "ialTimetable": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-International-Advanced-Levels/ial-october2027-final.xlsx"
     }
   },
