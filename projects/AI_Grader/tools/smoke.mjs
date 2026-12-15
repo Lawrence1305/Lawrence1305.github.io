@@ -329,6 +329,25 @@ try {
   })()`);
   check('超长内容自动分页且零截断', tall.count >= 2 && tall.overflow.every(o => o <= 2), JSON.stringify(tall));
 
+  /* ---- 一点一框回归：放得下时每个评分点只有一个方格（三段同框） ---- */
+  const oneCard = await evalJs(`(async () => {
+    window.__cards = [];
+    const orig = window.html2canvas;
+    window.html2canvas = function(node, opts) {
+      if (node.classList && node.classList.contains('grade-sheet')) {
+        window.__cards.push(node.querySelectorAll('.gs-point').length);
+      }
+      return orig(node, opts);
+    };
+    const g = { questions: [{ id: 'Q1', title: 't', points: [
+      { id: 'Q1-1', desc: 'a', maxScore: 1, awarded: 0, correct: false, page: 1, mark: { x: .8, y: .2 }, error: 'e', approach: 'a', correction: 'c' },
+      { id: 'Q1-2', desc: 'b', maxScore: 1, awarded: 1, correct: true, page: 1, mark: { x: .8, y: .3 }, error: '', approach: '', correction: '' }
+    ] }], summary: '' };
+    const sheets = await AIG.sheets.buildSheets(g, [{ w: 595, h: 842 }]);
+    return { sheets: sheets[0].length, cards: window.__cards.slice() };
+  })()`);
+  check('一点一框（错误分析/思路/订正同框）', oneCard.sheets === 1 && oneCard.cards[0] === 2, JSON.stringify(oneCard));
+
   /* ---- 批量图片上传：3 张乱序命名图片 → 自然排序合成 3 页 PDF ---- */
   await evalJs(`(async () => {
     function makeImage(label, w, h) {

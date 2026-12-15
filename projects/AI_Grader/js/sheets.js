@@ -51,35 +51,30 @@
   }
 
   /**
-   * 一个评分点拆成多个可独立分页的块：判分头卡 + 每个解析段一张续卡。
-   * 分页粒度细到段，超长内容跨页续排，不再靠缩字号硬塞导致截断。
+   * 一个评分点 = 一个方格：判分头 + 错误分析/正确思路/订正建议同框。
+   * 仅当整框高于整页时，才把尾部解析段移入续框（分页阶段处理）。
    */
   function pointBlocks(p) {
     var status = p.correct ? 'ok' : (p.awarded > 0 ? 'part' : 'bad');
     var badge = p.correct ? '✓ 答对' : (p.awarded > 0 ? '△ 部分分' : '✗ 未得分');
-    var out = [];
-    var head = document.createElement('div');
-    head.className = 'gs-point ' + status;
-    head.innerHTML =
+    var card = document.createElement('div');
+    card.className = 'gs-point ' + status;
+    card.setAttribute('data-pid', p.id);
+    var html =
       '<div class="gs-point-head">' +
         '<span class="gs-badge">' + badge + '</span>' +
         '<span class="gs-desc">' + richText(p.desc) + '</span>' +
         '<span class="gs-pts">' + fmt(p.awarded) + ' / ' + fmt(p.maxScore) + ' 分</span>' +
       '</div>';
-    out.push(head);
     if (!p.correct) {
       [['err', '错误分析', p.error], ['app', '正确思路', p.approach], ['fix', '订正建议', p.correction]]
         .forEach(function (s) {
           if (!s[2]) return;
-          var el = document.createElement('div');
-          el.className = 'gs-point ' + status + ' gs-point-cont';
-          el.innerHTML =
-            '<div class="gs-cont-tag">' + escapeHtml(p.id) + ' · 续</div>' +
-            '<div class="gs-sec ' + s[0] + '"><span class="gs-label">' + s[1] + '</span><span class="gs-body">' + richText(s[2]) + '</span></div>';
-          out.push(el);
+          html += '<div class="gs-sec ' + s[0] + '"><span class="gs-label">' + s[1] + '</span><span class="gs-body">' + richText(s[2]) + '</span></div>';
         });
     }
-    return out;
+    card.innerHTML = html;
+    return [card];
   }
 
   /** 收集第 pageNo 页的评分点，按题目分组（保持题目顺序） */
@@ -181,30 +176,42 @@
       stage.appendChild(sheet);
       var hasContent = false;
 
-      blocks.forEach(function (block) {
+      for (var bi = 0; bi < blocks.length; bi++) {
+        var block = blocks[bi];
         sheet.appendChild(block);
         if (sheet.scrollHeight <= heightPx) {
           hasContent = true;
-          return;
+          continue;
         }
         sheet.removeChild(block);
-        if (!hasContent) {
-          fitOversized(sheet, block, heightPx);
-          hasContent = true;
-          return;
+        if (hasContent) {
+          sheets.push(sheet);
+          sheet = makeSheet(heightPx);
+          sheet.appendChild(headerBlock(pageNo, earned, total, true));
+          stage.appendChild(sheet);
+          hasContent = false;
+          sheet.appendChild(block);
         }
-        sheets.push(sheet);
-        sheet = makeSheet(heightPx);
-        sheet.appendChild(headerBlock(pageNo, earned, total, true));
-        stage.appendChild(sheet);
-        hasContent = false;
-        sheet.appendChild(block);
         if (sheet.scrollHeight > heightPx) {
-          sheet.removeChild(block);
-          fitOversized(sheet, block, heightPx);
+          // 单框高于整页：尾部解析段逐段移入续框，尽量保持一点一框
+          while (sheet.scrollHeight > heightPx) {
+            var secs = block.querySelectorAll(':scope > .gs-sec');
+            if (secs.length <= 1) break;
+            var last = secs[secs.length - 1];
+            block.removeChild(last);
+            var cont = document.createElement('div');
+            cont.className = block.className + ' gs-point-cont';
+            cont.innerHTML = '<div class="gs-cont-tag">' + escapeHtml(block.getAttribute('data-pid') || '') + ' · 续</div>';
+            cont.appendChild(last);
+            blocks.splice(bi + 1, 0, cont);
+          }
+          if (sheet.scrollHeight > heightPx) {
+            sheet.removeChild(block);
+            fitOversized(sheet, block, heightPx);
+          }
         }
         hasContent = true;
-      });
+      }
       sheets.push(sheet);
 
       // 栅格化
