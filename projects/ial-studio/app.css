@@ -424,3 +424,7 @@ img[data-image]:not([src]) {
     min-width: 100%;
   }
 }
+
+#library a {
+  text-decoration: none;
+}

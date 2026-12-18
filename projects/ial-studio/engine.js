@@ -47,6 +47,41 @@ export async function openBank(file) {
   files = data.files
   return data.bank
 }
+// Same-origin Caddy route, authenticated on navigation. Read only the requested
+// slices; never fall back to buffering the entire bank if Range is unavailable.
+export async function openCloudBank() {
+  const file = {
+    size: 0,
+    slice(start, end) {
+      return {
+        async arrayBuffer() {
+          const response = await fetch('./IAL-Maths.ial', {
+            headers: { Range: `bytes=${start}-${end - 1}` },
+            cache: 'no-store',
+            credentials: 'same-origin',
+            redirect: 'error',
+          })
+          const range = response.headers.get('Content-Range') || ''
+          const [span, total] = range.split('/')
+          if (
+            response.status !== 206 ||
+            span !== `bytes ${start}-${end - 1}` ||
+            !Number.isSafeInteger(Number(total)) ||
+            (file.size && file.size !== Number(total))
+          ) {
+            await response.body?.cancel()
+            throw Error('无法读取云端题库，请重新登录')
+          }
+          file.size = Number(total)
+          const data = await response.arrayBuffer()
+          if (data.byteLength !== end - start) throw Error('题库分段不完整')
+          return data
+        },
+      }
+    },
+  }
+  return openBank(file)
+}
 const samples = [
   [
     'P1.5',

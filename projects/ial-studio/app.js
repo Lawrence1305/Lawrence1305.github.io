@@ -1,4 +1,11 @@
-import { demo, openBank, saved, render, buildPdf } from './engine.js'
+import {
+  demo,
+  openBank,
+  openCloudBank,
+  saved,
+  render,
+  buildPdf,
+} from './engine.js'
 const $ = (id) => document.getElementById(id)
 const esc = (s) =>
   String(s)
@@ -253,13 +260,28 @@ async function download(teacher) {
   }
 }
 async function init() {
-  let file
-  try {
-    file = await saved()
-    if (file) bank = await openBank(file)
-  } catch {
-    notice('本机题库不可用，请重新选择文件')
-  }
+  const cloud = location.pathname.startsWith('/ial-teacher/')
+  $('cloud').hidden = cloud
+  $('import').hidden = cloud
+  $('public').hidden = !cloud
+  if (cloud) {
+    $('mode').textContent = '教师题库'
+    $('bankNote').textContent = '正在读取索引，选题后按需加载原卷…'
+    try {
+      bank = await openCloudBank()
+    } catch (error) {
+      $('bankTitle').textContent = '教师题库暂不可用'
+      $('bankNote').textContent = '请刷新并重新登录，或返回体验版打开本地题库。'
+      $('spec').disabled = true
+      return
+    }
+  } else
+    try {
+      const file = await saved()
+      if (file) bank = await openBank(file)
+    } catch {
+      notice('本机题库不可用，请重新选择文件')
+    }
   const full = Boolean(bank)
   bank ??= demo()
   storeKey = full ? 'ialStudioFull' : 'ialStudioExamples'
@@ -272,7 +294,10 @@ async function init() {
   $('bankNote').textContent = full
     ? '已加载个人题库，PDF 在本机生成。'
     : '选择 IAL-Maths.ial 即可使用完整题库，文件不会上传。'
-  $('remove').hidden = !full
+  $('remove').hidden = cloud || !full
+  if (cloud)
+    $('bankNote').textContent =
+      '仅按需读取试卷。选题记录保存在本机，公共设备请使用隐私窗口并在用完后关闭。'
   document.querySelector('main').hidden = false
   qs = bank.qs.sort(
     (a, b) =>
