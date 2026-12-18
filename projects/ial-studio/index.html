@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IAL 数学 · 组卷工作台</title>
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./app.css" />
+    <script defer src="./vendor/pdf-lib.min.js"></script>
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="39"
+          height="39"
+          viewBox="0 0 40 40"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M31 12V6H8l13 14L8 34h23v-6" />
+          <path d="M2 20h35M26 2v36" opacity=".4" stroke-dasharray="2 3" />
+        </svg>
+        <div>组卷工作台<small>PEARSON EDEXCEL · IAL MATHS</small></div>
+      </div>
+      <div class="row">
+        <span class="live" id="mode">浏览器本地处理</span
+        ><button id="spec">考纲目录 ↗</button
+        ><a href="#paper" id="jump">试卷</a>
+      </div>
+    </header>
+    <div class="bar" id="library">
+      <div>
+        <b id="bankTitle">正在打开题库…</b>
+        <p id="bankNote">试卷和选题记录仅保存在此浏览器。</p>
+      </div>
+      <input
+        id="localFile"
+        aria-label="选择 IAL 题库"
+        type="file"
+        accept=".ial"
+        hidden
+      /><button id="import">打开题库包</button
+      ><button id="remove" hidden>移除题库</button>
+    </div>
+    <main hidden>
+      <section>
+        <div class="glass filters">
+          <div class="row">
+            <label class="search"
+              ><svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                fill="none"
+                stroke-width="2"
+              >
+                <circle cx="10" cy="10" r="7" />
+                <path d="M15 15l6 6" /></svg
+              ><input
+                id="search"
+                type="search"
+                aria-label="搜索题目"
+                placeholder="搜索英文题干、知识点或考期…" /></label
+            ><button id="reset">重置</button>
+          </div>
+          <div class="grid">
+            <select id="unit" aria-label="考试单元"></select
+            ><select id="topic" aria-label="考纲知识点"></select
+            ><select id="year" aria-label="考试年份"></select
+            ><select id="month" aria-label="考季"></select
+            ><select id="level" aria-label="估计难度"></select
+            ><select id="edition" aria-label="考纲版本"></select
+            ><select id="status" aria-label="评分页定位"></select>
+          </div>
+        </div>
+        <div class="bar">
+          <h2>题库 <span id="count" aria-live="polite">载入中</span></h2>
+          <div class="row">
+            <input
+              type="number"
+              id="amount"
+              min="1"
+              max="100"
+              value="5"
+              aria-label="随机抽题数"
+            /><button id="random">随机选题</button>
+          </div>
+        </div>
+        <div id="results"></div>
+        <div class="bar">
+          <button id="prev">← 上一页</button><span id="position"></span
+          ><button id="next">下一页 →</button>
+        </div>
+      </section>
+      <aside id="paper" class="glass">
+        <div class="bar">
+          <h2>我的试卷</h2>
+          <button id="clear">清空</button>
+        </div>
+        <label for="title">试卷标题</label
+        ><input id="title" maxlength="36" value="IAL Mathematics Practice" />
+        <div class="bar"><b id="summary"></b><span id="marks"></span></div>
+        <div id="basket"></div>
+        <p>学生版与教师版均每题另起一页。</p>
+        <p id="hint"></p>
+        <button class="cta" id="student">↓　导出学生版 PDF</button
+        ><button id="teacher">↓　导出教师版 · 含评分标准</button
+        ><small>自动保存在本机浏览器 · A4 纵向</small>
+      </aside>
+    </main>
+    <dialog id="dialog">
+      <div class="bar">
+        <h2 id="heading"></h2>
+        <button id="close">关闭 ×</button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
