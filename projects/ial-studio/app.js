@@ -1,3 +1,4 @@
+import { primaryTopic } from './topics.js'
 import {
   demo,
   openBank,
@@ -35,7 +36,7 @@ const save = () => {
   state.title = $('title').value
   localStorage[storeKey] = JSON.stringify(state)
 }
-const tags = (q) => state.tags[q.id] || q.tags
+const topicOf = (q) => state.tags[q.id]?.[0] || q.primary
 const ref = (q) => `${q.u}　${q.date}${q.v} · Q${q.n}`
 const review = (q) => !q.ok && !state.confirmed?.[q.id]
 const notice = (s) => {
@@ -50,7 +51,7 @@ function topics() {
   let u = $('unit').value
   options(
     'topic',
-    '全部知识点',
+    '全部主知识点',
     chapters().filter(
       ([k]) =>
         !u ||
@@ -78,7 +79,7 @@ function filter(reset = true) {
   filtered = qs.filter(
     (q) =>
       (!u || q.u === u) &&
-      (!t || tags(q).includes(t)) &&
+      (!t || topicOf(q) === t) &&
       (!y || q.date.startsWith(y)) &&
       (!m || q.date.endsWith(m)) &&
       (!l || q.level === l) &&
@@ -90,9 +91,9 @@ function filter(reset = true) {
           ' ' +
           q.text +
           ' ' +
-          tags(q)
-            .map((x) => x + ' ' + bank.labels[x] + ' ' + bank.units[x])
-            .join(' ')
+          [topicOf(q), bank.labels[topicOf(q)], bank.units[topicOf(q)]].join(
+            ' ',
+          )
         )
           .toLowerCase()
           .includes(k.toLowerCase())),
@@ -104,13 +105,7 @@ function filter(reset = true) {
       .slice(page * 10, page * 10 + 10)
       .map((q) => {
         let on = state.ids.includes(q.id)
-        return `<article class="${on ? 'selected' : ''}"><div class="bar"><strong>${ref(q)}</strong><span>${q.lines ? '示例' : q.old ? '旧考纲' : '新考纲'}　${q.level} · ${q.m} 分</span><button data-act="add" data-id="${q.id}">${on ? '✓ 已选 · 移除' : '＋ 加入试卷'}</button></div><img loading="lazy" data-id="${q.id}" data-act="view" data-image="q/${q.id}/0" alt="${ref(q)} 原题"><div class="bar"><div class="tags">${tags(
-          q,
-        )
-          .map((t) => `<span class="tag">${t} ${bank.labels[t] || ''}</span>`)
-          .join(
-            '',
-          )}</div><button data-id="${q.id}" data-act="view" class="${review(q) ? 'warn' : ''}">${q.clips.length + q.sheets.length > 1 ? '多页 · ' : ''}原题与答案${review(q) ? ' · 待核' : ''} ↗</button></div></article>`
+        return `<article class="${on ? 'selected' : ''}"><div class="bar"><strong>${ref(q)}</strong><span>${q.lines ? '示例' : q.old ? '旧考纲' : '新考纲'}　${q.level} · ${q.m} 分</span><button data-act="add" data-id="${q.id}">${on ? '✓ 已选 · 移除' : '＋ 加入试卷'}</button></div><img loading="lazy" data-id="${q.id}" data-act="view" data-image="q/${q.id}/0" alt="${ref(q)} 原题"><div class="bar"><div class="tags"><span class="tag">${topicOf(q)} ${bank.labels[topicOf(q)]}</span></div><button data-id="${q.id}" data-act="view" class="${review(q) ? 'warn' : ''}">${q.clips.length + q.sheets.length > 1 ? '多页 · ' : ''}原题与答案${review(q) ? ' · 待核' : ''} ↗</button></div></article>`
       })
       .join('') || '<div class="empty">没有匹配的题目，请调整筛选条件。</div>'
   $('position').textContent =
@@ -127,7 +122,7 @@ function basket() {
     list
       .map(
         (q, i) =>
-          `<div class="item"><button data-act="view" data-id="${q.id}" class="${review(q) ? 'warn' : ''}">${i + 1}. ${ref(q)}<br>${q.m} 分 · ${bank.labels[tags(q)[0]] || '待核'}</button>${['up', 'down', 'add'].map((a, j) => `<button aria-label="${['上移', '下移', '移除'][j]}第${i + 1}题" data-id="${q.id}" data-act="${a}" ${(j === 0 && !i) || (j === 1 && i === list.length - 1) ? 'disabled' : ''}>${['↑', '↓', '×'][j]}</button>`).join('')}</div>`,
+          `<div class="item"><button data-act="view" data-id="${q.id}" class="${review(q) ? 'warn' : ''}">${i + 1}. ${ref(q)}<br>${q.m} 分 · ${bank.labels[topicOf(q)] || '待核'}</button>${['up', 'down', 'add'].map((a, j) => `<button aria-label="${['上移', '下移', '移除'][j]}第${i + 1}题" data-id="${q.id}" data-act="${a}" ${(j === 0 && !i) || (j === 1 && i === list.length - 1) ? 'disabled' : ''}>${['↑', '↓', '×'][j]}</button>`).join('')}</div>`,
       )
       .join('') ||
     '<div class="empty"><svg width="58" height="56" viewBox="0 0 58 56" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="15" y="7" width="31" height="42" rx="5"/><path d="M10 12L5 44l8 1M22 18h16M22 24h10M31 31v12m-6-6h12"/></svg>还没有选题<br>手动加入或从筛选结果随机抽取</div>'
@@ -143,13 +138,13 @@ function detail(q) {
   let cropped = q.ok && !state.ranges[q.id]
   $('heading').textContent = ref(q) + ' · ' + q.m + ' 分'
   $('body').innerHTML =
-    `<p>原题 · 点击下方评分页可对照答案。题号以原卷为准。</p>` +
+    `<p>主知识点：${topicOf(q)} · ${bank.labels[topicOf(q)]}。每题只归入做完整题所需的最后一个考纲章节。</p>` +
     Array.from(
       { length: q.clips.length + q.sheets.length },
       (_, j) =>
         `<img loading="lazy" data-image="q/${q.id}/${j}" alt="题目第 ${j + 1} 部分">`,
     ).join('') +
-    `<details><summary>核对原卷整页（第 ${(q.clips[0][0] ?? 0) + 1} 页起）</summary><div id="original"></div></details><div class="row"><label for="tag">修正知识点</label><select id="tag"></select></div><h3>评分标准 ${q.ok ? '' : '· 请复核'}</h3><p class="${q.ok ? '' : 'warn'}">题卷 ${q.m} 分 · ${q.check}${q.msTotals.length ? ' · 评分表提取值：' + q.msTotals.join(' / ') : ''}　${esc(q.issues.join('；'))}</p><p>${esc(q.reviewNote || (q.signals.length ? '题卷与评分表共同出现：' + q.signals.join('、') : '请对照原图核验'))}</p><div class="row"><button id="autoMs">恢复推荐范围</button><button id="fullMs">查看原评分整页</button></div><div class="row"><label>起页 <input id="a" aria-label="起页" type="number" min="1" max="${q.pages}" value="${a}"></label><label>末页 <input id="b" aria-label="末页" type="number" min="1" max="${q.pages}" value="${b}"></label><span>共 ${q.pages} 页</span><button id="apply">确认并保存</button></div><p id="feedback"></p><div id="ms"></div>`
+    `<details><summary>核对原卷整页（第 ${(q.clips[0][0] ?? 0) + 1} 页起）</summary><div id="original"></div></details><div class="row"><label for="tag">修正主知识点</label><select id="tag"></select></div><h3>评分标准 ${q.ok ? '' : '· 请复核'}</h3><p class="${q.ok ? '' : 'warn'}">题卷 ${q.m} 分 · ${q.check}${q.msTotals.length ? ' · 评分表提取值：' + q.msTotals.join(' / ') : ''}　${esc(q.issues.join('；'))}</p><p>${esc(q.reviewNote || (q.signals.length ? '题卷与评分表共同出现：' + q.signals.join('、') : '请对照原图核验'))}</p><div class="row"><button id="autoMs">恢复推荐范围</button><button id="fullMs">查看原评分整页</button></div><div class="row"><label>起页 <input id="a" aria-label="起页" type="number" min="1" max="${q.pages}" value="${a}"></label><label>末页 <input id="b" aria-label="末页" type="number" min="1" max="${q.pages}" value="${b}"></label><span>共 ${q.pages} 页</span><button id="apply">确认并保存</button></div><p id="feedback"></p><div id="ms"></div>`
   $('original').parentElement.ontoggle = (e) => {
     if (e.target.open)
       $('original').innerHTML = q.clips
@@ -159,7 +154,11 @@ function detail(q) {
         )
         .join('')
   }
-  options('tag', '自动分类：' + q.tags.join(' / '), chapters())
+  options(
+    'tag',
+    '默认：' + q.primary + ' · ' + bank.labels[q.primary],
+    chapters(),
+  )
   $('tag').value = state.tags[q.id]?.[0] || ''
   function preview() {
     let x = +$('a').value,
@@ -299,6 +298,7 @@ async function init() {
     $('bankNote').textContent =
       '仅按需读取试卷。选题记录保存在本机，公共设备请使用隐私窗口并在用完后关闭。'
   document.querySelector('main').hidden = false
+  for (const q of bank.qs) q.primary = primaryTopic(q)
   qs = bank.qs.sort(
     (a, b) =>
       b.date.localeCompare(a.date) ||
@@ -356,7 +356,7 @@ async function init() {
   $('spec').onclick = () => {
     $('heading').textContent = 'IAL 数学 · 考纲目录'
     $('body').innerHTML =
-      `<p>${full ? 'IAL数学.pdf · 题目按章节自动归类，展开查看考纲细则与 PDF 页码。旧卷 C12 / C34 映射至 P1–P4。' : '当前为原创示例。完整考纲目录需导入配套题库。'}</p>` +
+      `<p>${full ? 'IAL数学.pdf · 按完成整题所需的最后一个章节筛选，展开查看考纲细则与 PDF 页码。旧卷 C12 / C34 映射至 P1–P4。' : '当前为原创示例。完整考纲目录需导入配套题库。'}</p>` +
       chapters()
         .map(
           ([k, v]) =>
