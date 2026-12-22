@@ -439,11 +439,12 @@ const observer = new IntersectionObserver(
       observer.unobserve(img)
       const [kind, key, num] = img.dataset.image.split('/')
       if (!img.isConnected) continue
-      render(map[key], kind, Number(num), 1.85)
+      render(map[key], kind, Number(num), 1.85, img)
         .then((canvas) => {
-          if (img.isConnected) img.src = canvas.toDataURL('image/jpeg', 0.9)
+          if (canvas && img.isConnected) img.src = canvas.toDataURL('image/jpeg', 0.9)
         })
         .catch(() => {
+          if (!img.isConnected) return
           img.alt = '预览加载失败，请检查题库文件'
           notice('未能读取该页 PDF')
         })

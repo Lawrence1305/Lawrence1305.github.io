@@ -268,8 +268,13 @@ async function draw(q, kind, n, scale) {
 }
 // Serial rendering keeps the source-document cache bounded on mobile browsers.
 let pending = Promise.resolve()
-export function render(...args) {
-  const result = pending.then(() => draw(...args))
+export function render(q, kind, n, scale, preview) {
+  // A filter change may detach hundreds of queued thumbnails. Export jobs
+  // have no preview element and must always run, independent of navigation.
+  const result = pending.then(() => {
+    if (preview && !preview.isConnected) return null
+    return draw(q, kind, n, scale)
+  })
   pending = result.catch(() => {})
   return result
 }
