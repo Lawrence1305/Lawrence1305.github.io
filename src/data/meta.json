@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-11T00:00:03+00:00",
+  "generatedAt": "2026-12-23T00:00:04+00:00",
   "season": {
-    "cambridge": "October/November 2026 Series",
+    "cambridge": "May/June 2027 Series",
     "oxfordaqa": "2027 Jan Series",
     "pearson": "2027 JAN Session - IAL"
   },
   "sources": {
     "cambridge": {
       "page": "https://www.britishcouncil.cn/exams/school/Cambridge%20International",
-      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c_jian_qiao_guo_ji_kao_shi_ge_ren_kao_sheng_bao_ming_zhi_nan_octnov_2026.pdf"
+      "pdf": "https://cn.live.solas.britishcouncil.digital/sites/default/files/b2c_jian_qiao_guo_ji_kao_shi_ge_ren_kao_sheng_bao_ming_zhi_nan_mayjune_2027.pdf"
     },
     "oxfordaqa": {
       "page": "https://www.britishcouncil.cn/exams/school/oxford-international-aqa-examinations",
